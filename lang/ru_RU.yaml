@@ -99,6 +99,7 @@ estimates_hint: По сегодняшний день включительно (U
 estimate_income: Доходы
 estimate_expenses: Расходы
 net: Чистый денежный поток
+total_change: Общее изменение
 basis: Вид операции
 actual: Фактические
 planned: Плановые

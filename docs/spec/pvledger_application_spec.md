@@ -1,14 +1,13 @@
 # PVLedger — Web Application Specification
 
-**Document version:** Draft v0.15\
+**Document version:** v0.16\
 **Date:** 2026-11-30\
 **Product:** PVLedger  
-**Application release:** 0.1.2 (released 2026-11-26)\
+**Application release:** 0.1.3 (released 2026-11-30)\
 **Slogan:** “Manage your finances privately”\
-**Document status:** Working draft — requirements and proposed architecture; not a final implementation contract  
 **Database reference:** SQLite schema v0.7.3. [Database specification](pvledger_database_spec.md)\
 **Target release:** v1 (SQLite-first)  
-**Scope of this revision:** First-run language and currency controls, the About project link, and total balance change in projected balances.
+**Scope of this revision:** Total change for the selected period in Cash flow estimates.
 
 > **Reading guide:** **Required** means supplied by the project owner or established in the attached database specification. **Proposed** is a starting implementation choice that may be changed. **Later** means explicitly deferred or not yet specified. The database specification and its source SQL govern the *existing* schema; this document must not be read as permission to modify it silently.
 
@@ -155,7 +154,7 @@ PVLedger is offered under AGPL-3.0-only or a separate written commercial license
 | APP-057 | Display “Manage your finances privately” during setup and on the About page. Show the application release version on About, in the CLI and in the version API | Required by owner, v0.8 | Must |
 | APP-058 | Show system information on About and open its contact, project website, source and license links in a new tab or window | Required by owner, v0.8 and v0.15 | Must |
 | APP-059 | Add Spending over time under Reports, with UTC daily totals of actual expenses by currency, a chart and a matching table | Required by owner, v0.8 | Must |
-| APP-060 | Report daily actual and estimated cash flow across all authorized current accounts or one selected account | Required by owner, v0.10 | Must |
+| APP-060 | Report daily actual and estimated cash flow and the total change for the selected period per currency across all authorized current accounts or one selected account | Required by owner, v0.10 and v0.16 | Must |
 | APP-061 | Export tabular selections to ODS and XLSX workbooks | Required by owner, v0.10 | Must |
 | APP-062 | Download and restore a complete ledger from Administration → Settings and offer restoration during initial setup | Required by owner, v0.10 | Must |
 | APP-063 | Supply a SysV init script template for running PVLedger as a service with start, stop, restart and status actions | Required by owner, v0.11 | Must |
@@ -255,14 +254,14 @@ Both income tables require dates. Schema v0.7.3 removes the actual-income status
 | `pvl_income` | `amount` | `REAL NOT NULL` | Recorded income amount |
 | `pvl_income` | `name` | `TEXT NOT NULL` | Required income label |
 | `pvl_income` | `description` | `TEXT NULL` | Optional notes |
-| `pvl_income` | `date` | `INTEGER NOT NULL` | Income event Unix timestamp (UTC seconds by draft convention) |
+| `pvl_income` | `date` | `INTEGER NOT NULL` | Income event Unix timestamp (UTC seconds by application convention) |
 | `pvl_income_planned` | `id` | `INTEGER` primary key, autoincrement | Planned income record ID |
 | `pvl_income_planned` | `id_account` | `INTEGER NOT NULL`; FK → `pvl_accounts_current.id` | Existing associated current/checking account |
 | `pvl_income_planned` | `name` | `TEXT NOT NULL` | Required planned income label |
 | `pvl_income_planned` | `amount` | `REAL NOT NULL` | Planned income amount |
 | `pvl_income_planned` | `status` | `INTEGER NOT NULL` | Required application status code (see §3.2) |
 | `pvl_income_planned` | `description` | `TEXT NULL` | Optional notes |
-| `pvl_income_planned` | `date` | `INTEGER NOT NULL` | Expected/planned event Unix timestamp (UTC seconds by draft convention) |
+| `pvl_income_planned` | `date` | `INTEGER NOT NULL` | Expected/planned event Unix timestamp (UTC seconds by application convention) |
 
 **Hard constraints:** Both FKs are required and use `NO ACTION` on update/delete. No independent `id_currency`, `id_user`, processed-at timestamp, created-at timestamp, link between actual and planned income or status `CHECK` is defined. An income amount can be displayed with the *linked account's* currency; an income record with a nonexistent account must be rejected. Neither income table is a balance-history snapshot.
 
@@ -270,7 +269,7 @@ Both income tables require dates. Schema v0.7.3 removes the actual-income status
 
 Actual income follows the insert-time posting rule in §3.2. Planned income can be edited independently of actual income.
 
-**Validation:** `date` must be an integer Unix timestamp, with UTC epoch seconds as the draft convention. The database has no default for either `date` and no constraint enforcing timestamp units; missing values must be rejected. Both tables require a numeric `amount`. Planned income also requires an integer `status` validated by the application against §3.2.
+**Validation:** `date` must be an integer Unix timestamp, with UTC epoch seconds as the application convention. The database has no default for either `date` and no constraint enforcing timestamp units; missing values must be rejected. Both tables require a numeric `amount`. Planned income also requires an integer `status` validated by the application against §3.2.
 
 
 ### 3.5 Database-backed reference fields in the UI (v0.5)
@@ -313,7 +312,7 @@ Actual income follows the insert-time posting rule in §3.2. Planned income can 
 
 | Report | Suggested visualization | Source/accuracy rule |
 |---|---|---|
-| Cash flow estimates | Daily table per currency showing entry type, income, expenses and net cash flow | Default to all authorized current accounts and currencies. Allow one account, currency and inclusive date limits. Through today (UTC), use actual income and expenses. From tomorrow, use planned entries with status 0 and planned expenses with unset status. Use the account currency for income and the entry currency for expenses. Sum signed amounts, subtract expenses from income and omit entries missing a date or amount. |
+| Cash flow estimates | Daily table per currency showing entry type, income, expenses and net cash flow, with **Total change** above the table | Default to all authorized current accounts and currencies. Allow one account, currency and inclusive date limits. Through today (UTC), use actual income and expenses. From tomorrow, use planned entries with status 0 and planned expenses with unset status. Use the account currency for income and the entry currency for expenses. Sum signed amounts, subtract expenses from income and omit entries missing a date or amount. For each currency, sum the daily net cash flows within the selected period to calculate **Total change**. |
 | Projected balances | Step chart, dated balance table, and **Total balance change** for each account and each currency total | Start at the recorded current and savings balances today (UTC). From tomorrow, add status 0 planned income and subtract planned expenses with status 0 or unset status in the account currency. Group dated changes by UTC day. Sum each series' daily changes through the selected date, inclusive, or across all upcoming plans when the date is blank. Show zero change for series with no qualifying plans. Allow currency and through-date filters. Include only accounts with a recorded balance. |
 | Fund distribution | Signed horizontal bars and exact balances by currency | Compare recorded current and savings balances for visible accounts. Show negative values to the left of zero. Credit account amounts represent debt and are displayed in the credit account section. Allow a currency filter. |
 | Expense distribution by category | Pie chart with amounts and percentages, plus accessible table | `pvl_expenses` grouped by `pvl_expenses_categories`, respecting account/currency/date filtering |
@@ -421,7 +420,7 @@ Two stores are **required**. Configuration that must be known before database ac
 **Example v1 configuration (proposed keys):**
 
 ```yaml
-# PVLedger example config.yaml — illustrative draft format
+# PVLedger example config.yaml
 app:
   host: "127.0.0.1"       # proposed security-oriented default
   port: 8080               # configurable
@@ -980,7 +979,7 @@ Sphinx generates both editions under `docs/doc/_build/html/` with a language cho
 
 ## 14. Non-functional requirements
 
-| Topic | Draft requirement |
+| Topic | Requirement |
 |---|---|
 | Privacy | Self-hosted operation; no required cloud connection or telemetry; user controls database and configuration files |
 | Security | Authentication, role checks, SQL parameterization, CSRF protection, HTML escaping, protected setup and plugin loading |
@@ -1112,7 +1111,7 @@ A first usable release is ready for review when all of the following are demonst
 - [ ] Fresh startup does not repeat fixed-ID seed inserts; upgrades from v0.5, v0.6, v0.6.1 and v0.7 preserve existing data, including legacy v0.6 null history links and populated v0.7 income rows that need date backfill before a v0.7.1 migration.
 - [ ] Plugin discovery, registration and controlled enable/disable work with at least one sample plugin.
 - [ ] No unsafe cross-currency aggregation or unapproved automatic balance mutation is performed.
-- [ ] Cash flow estimates switch from actuals to plans at tomorrow’s UTC midnight and respect account ownership and currency.
+- [ ] Cash flow estimates switch from actuals to plans at tomorrow’s UTC midnight, respect account ownership and currency, and show the sum of daily net cash flows per currency for the selected period.
 - [ ] Projected balances show the net change over the selected period for each account and currency total, including zero for a flat series.
 - [ ] Database downloads and both restore forms round-trip balances, history, settings and users. A failed restore preserves the live ledger.
 - [ ] Restore/upgrade tests preserve an existing database; errors are logged without secrets.
@@ -1162,3 +1161,4 @@ The schema and database specification are maintained in the repository. [SQLite 
 | v0.13 | 2026-11-25 | Specified the Windows tray helper, Visual Studio and Linux cross-builds, NSIS installation and uninstallation, and per-user mutable state. |
 | v0.14 | 2026-11-26 | Released application 0.1.2. Specified the schema v0.7.3 startup migration, the single QFX export choice, projected balances and fund distribution. |
 | v0.15 | 2026-11-30 | Specified the first-run language and currency controls, the About project link, and total balance change over the projected period. |
+| v0.16 | 2026-11-30 | Released application 0.1.3. Specified total change for the selected period in Cash flow estimates. |

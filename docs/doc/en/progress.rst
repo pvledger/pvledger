@@ -1,6 +1,15 @@
 Project progress
 ================
 
+Version 0.1.3 (released 30 November 2026)
+--------------------------------------------------
+
+* Total change for the selected period in Cash flow estimates, by currency.
+* Total balance change for each account and currency total in Projected balances.
+* Fixed mouse selection of the default currency during setup and renamed the
+  language button to Apply language.
+* Added the project website to the About page.
+
 Version 0.1.2 (released 26 November 2026)
 --------------------------------------------------
 

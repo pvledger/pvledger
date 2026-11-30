@@ -99,6 +99,7 @@ estimates_hint: Bis einschließlich heute (UTC) werden tatsächliche Buchungen s
 estimate_income: Einnahmen
 estimate_expenses: Ausgaben
 net: Netto-Cashflow
+total_change: Gesamtveränderung
 basis: Buchungsart
 actual: Tatsächlich
 planned: Geplant

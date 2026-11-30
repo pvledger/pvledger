@@ -111,7 +111,7 @@ Windows. Обновление и удаление сохраняют файлы 
 
 Цель CMake ``package-windows`` собирает ``pvledger.exe`` и
 ``pvledger-win-helper.exe``, упаковывает их и ресурсы приложения в
-``build/windows/packages/pvledger-0.1.2-windows-x64-setup.exe``.
+``build/windows/packages/pvledger-0.1.3-windows-x64-setup.exe``.
 На машине сборки требуется NSIS 3.x. CMake ищет ``makensis`` в типовых
 каталогах Windows и в ``PATH``. Другой путь можно передать параметром
 ``-DPVLEDGER_MAKENSIS=/path/to/makensis``.

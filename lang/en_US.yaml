@@ -226,6 +226,7 @@ estimates_hint: Through today (UTC), totals use actual entries. From tomorrow, t
 estimate_income: Income
 estimate_expenses: Expenses
 net: Net cash flow
+total_change: Total change
 basis: Entry type
 actual: Actual
 planned: Planned

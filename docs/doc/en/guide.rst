@@ -51,8 +51,9 @@ Reports
 
 Open **Reports → Cash flow estimates** to see daily income, expenses and
 net cash flow by currency. The report includes actual entries through today
-in UTC and outstanding plans starting tomorrow. Select a current account to
-narrow the report.
+in UTC and outstanding plans starting tomorrow. Filter by current account,
+currency or date range. **Total change** above each currency table sums its
+daily net cash flow for the selected dates, including both boundary dates.
 
 .. figure:: images/cash-flow.png
    :alt: Cash flow table with actual and planned rows for the demo account

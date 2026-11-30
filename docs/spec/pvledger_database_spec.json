@@ -1,7 +1,7 @@
 {
-  "title": "PVLedger database specification — draft, portable schema contract",
-  "specification_version": "0.7.3-draft",
-  "status": "Draft v0.7.3 removes actual-income status and retains the four SQLite posting and history triggers.",
+  "title": "PVLedger database specification — portable schema contract",
+  "specification_version": "0.7.3",
+  "status": "Schema v0.7.3 removes actual-income status and retains the four SQLite posting and history triggers.",
   "source_file": "db/pvledger.sql",
   "source_dialect": "SQLite",
   "table_prefix": "pvl_",
@@ -61,7 +61,7 @@
             "unit": "seconds",
             "epoch": "1970-01-01T00:00:00Z",
             "timezone": "UTC",
-            "unit_status": "draft convention (SQL affinity does not enforce units)"
+            "unit_status": "application convention (SQL affinity does not enforce units)"
           }
         },
         {
@@ -171,7 +171,7 @@
             "unit": "seconds",
             "epoch": "1970-01-01T00:00:00Z",
             "timezone": "UTC",
-            "unit_status": "draft convention (SQL affinity does not enforce units)"
+            "unit_status": "application convention (SQL affinity does not enforce units)"
           }
         },
         {
@@ -339,7 +339,7 @@
             "unit": "seconds",
             "epoch": "1970-01-01T00:00:00Z",
             "timezone": "UTC",
-            "unit_status": "draft convention (confirm if milliseconds required)"
+            "unit_status": "application convention (UTC epoch seconds)"
           }
         },
         {
@@ -695,7 +695,7 @@
             "unit": "seconds",
             "epoch": "1970-01-01T00:00:00Z",
             "timezone": "UTC",
-            "unit_status": "draft convention (confirm if milliseconds required)"
+            "unit_status": "application convention (UTC epoch seconds)"
           }
         },
         {
@@ -3508,7 +3508,7 @@
             "unit": "seconds",
             "epoch": "1970-01-01T00:00:00Z",
             "timezone": "UTC",
-            "unit_status": "draft convention (confirm if milliseconds required)"
+            "unit_status": "application convention (UTC epoch seconds)"
           }
         }
       ],
@@ -3620,7 +3620,7 @@
             "unit": "seconds",
             "epoch": "1970-01-01T00:00:00Z",
             "timezone": "UTC",
-            "unit_status": "draft convention (confirm if milliseconds required)"
+            "unit_status": "application convention (UTC epoch seconds)"
           }
         },
         {
@@ -3884,7 +3884,7 @@
             "unit": "seconds",
             "epoch": "1970-01-01T00:00:00Z",
             "timezone": "UTC",
-            "unit_status": "draft convention (confirm if milliseconds required)"
+            "unit_status": "application convention (UTC epoch seconds)"
           }
         },
         {
@@ -4085,7 +4085,7 @@
             "unit": "seconds",
             "epoch": "1970-01-01T00:00:00Z",
             "timezone": "UTC",
-            "unit_status": "draft convention (confirm if milliseconds required)"
+            "unit_status": "application convention (UTC epoch seconds)"
           }
         }
       ],
@@ -4232,7 +4232,7 @@
             "unit": "seconds",
             "epoch": "1970-01-01T00:00:00Z",
             "timezone": "UTC",
-            "unit_status": "draft seconds/UTC convention; user confirms Unix time and integer storage, SQL does not enforce units"
+            "unit_status": "UTC epoch seconds by application convention (SQL does not enforce units)"
           }
         }
       ],
@@ -4397,7 +4397,7 @@
             "unit": "seconds",
             "epoch": "1970-01-01T00:00:00Z",
             "timezone": "UTC",
-            "unit_status": "draft seconds/UTC convention; user confirms Unix time and integer storage, SQL does not enforce units"
+            "unit_status": "UTC epoch seconds by application convention (SQL does not enforce units)"
           }
         }
       ],
@@ -4761,7 +4761,7 @@
             "unit": "seconds",
             "epoch": "1970-01-01T00:00:00Z",
             "timezone": "UTC",
-            "unit_status": "draft convention (confirm if milliseconds required)"
+            "unit_status": "application convention (UTC epoch seconds)"
           }
         }
       ],
@@ -5061,7 +5061,7 @@
     }
   ],
   "assumptions_and_open_questions": [
-    "Interest and billing_date calculation conventions remain unspecified; billing_date uses INTEGER UTC Unix epoch seconds as a draft convention.",
+    "Interest and billing_date calculation conventions remain unspecified; billing_date uses INTEGER UTC Unix epoch seconds by application convention.",
     "Planned-expense status codes 0–3 are application-defined; source SQL allows NULL and any other INTEGER, with no CHECK constraint.",
     "Other state-code fields (pvl_plugins.enabled, pvl_settings.demo_mode, pvl_users.is_admin) still need application code mappings.",
     "Role privileges and permission enforcement are not defined by the current schema; users must reference a role.",
@@ -5081,7 +5081,7 @@
     "v0.6.1 requires historical current-account id_account NOT NULL. If migrating a populated v0.6 database, resolve any existing NULL account references before rebuilding the table.",
     "Define if planned income becomes actual income through a relationship or application workflow; the SQL declares no link between the two tables.",
     "Both income tables store amount REAL and reference an account, not a currency; define currency, sign, precision, and conversion behavior in application code.",
-    "The two income date columns are required INTEGER Unix time. Exact meaning of actual vs planned income timestamp (receipt date, scheduled payment, etc.) is application-defined; seconds in UTC are a draft convention.",
+    "The two income date columns are required INTEGER Unix time. Exact meaning of actual vs planned income timestamp (receipt date, scheduled payment, etc.) is application-defined; seconds in UTC are a application convention.",
     "A v0.7 database with populated income tables cannot add these NOT NULL date fields without providing accurate historical timestamps for those existing records. Do not invent dates or silently drop records.",
     "Define history retention and correction procedures for posted transactions."
   ],
@@ -5098,7 +5098,7 @@
       "currency_iso_unique": "Preserve unique index on pvl_currencies.iso; nullable codes remain permitted",
       "seed_data": "Insert 430 Unicode seed records preserving IDs and NULLs; one-time initialization, not idempotent; use migrations for subsequent updates.",
       "historical_balance_snapshots": "Both history tables: date required INTEGER Unix seconds; amount required REAL; both current- and savings-history account FKs required. No uniqueness constraint on (id_account, date).",
-      "income_tables": "Both income tables require date as a non-null INTEGER Unix timestamp (UTC epoch seconds draft convention), along with required account FK, name and amount. Planned income also requires an integer status. Both tables use the linked account currency."
+      "income_tables": "Both income tables require date as a non-null INTEGER Unix timestamp (UTC epoch seconds by application convention), along with required account FK, name and amount. Planned income also requires an integer status. Both tables use the linked account currency."
     },
     "postgresql": {
       "INTEGER": "BIGINT to preserve the possible 64-bit integer range of SQLite",
@@ -5112,7 +5112,7 @@
       "currency_iso_unique": "Preserve unique index on pvl_currencies.iso; nullable codes remain permitted",
       "seed_data": "Insert 430 Unicode seed records preserving IDs and NULLs; one-time initialization, not idempotent; use migrations for subsequent updates.",
       "historical_balance_snapshots": "Both history tables: date required BIGINT Unix seconds; amount required DOUBLE PRECISION; both current- and savings-history account FKs required. No uniqueness constraint on (id_account, date).",
-      "income_tables": "Both income tables require date as a non-null BIGINT Unix timestamp (UTC epoch seconds draft convention), along with required account FK, name and amount. Planned income also requires an integer status. Both tables use the linked account currency."
+      "income_tables": "Both income tables require date as a non-null BIGINT Unix timestamp (UTC epoch seconds by application convention), along with required account FK, name and amount. Planned income also requires an integer status. Both tables use the linked account currency."
     },
     "mysql_mariadb": {
       "INTEGER": "BIGINT to preserve the possible 64-bit integer range of SQLite",
@@ -5126,11 +5126,11 @@
       "currency_iso_unique": "Preserve unique index on pvl_currencies.iso; nullable codes remain permitted",
       "seed_data": "Insert 430 Unicode seed records preserving IDs and NULLs; one-time initialization, not idempotent; use migrations for subsequent updates.",
       "historical_balance_snapshots": "Both history tables: date required BIGINT Unix seconds; amount required DOUBLE; both current- and savings-history account FKs required. No uniqueness constraint on (id_account, date).",
-      "income_tables": "Both income tables require date as a non-null BIGINT Unix timestamp (UTC epoch seconds draft convention), along with required account FK, name and amount. Planned income also requires an integer status. Both tables use the linked account currency."
+      "income_tables": "Both income tables require date as a non-null BIGINT Unix timestamp (UTC epoch seconds by application convention), along with required account FK, name and amount. Planned income also requires an integer status. Both tables use the linked account currency."
     }
   },
   "revision": {
-    "from": "0.7.2-draft",
+    "from": "0.7.2",
     "date": "2026-11-26",
     "source_file": "db/pvledger.sql",
     "changes": [
@@ -5145,7 +5145,7 @@
       "unit": "seconds",
       "epoch": "1970-01-01T00:00:00Z",
       "timezone": "UTC",
-      "unit_status": "draft convention; confirm seconds rather than milliseconds if application differs",
+      "unit_status": "application convention (UTC epoch seconds)",
       "scope": "All date and billing_date columns, including both income tables and historical account balance snapshots.",
       "nullability": "Both income date columns and both historical balance dates are INTEGER NOT NULL; previous date and billing_date fields retain original nullability.",
       "notes": "Unix timestamps represent instants in UTC. If billing_date is actually intended as a day of month rather than an instant, its business semantics will need separate review."
@@ -5273,7 +5273,7 @@
           "account_foreign_key_required": true
         }
       },
-      "date": "INTEGER NOT NULL Unix timestamp, UTC epoch seconds by draft convention",
+      "date": "INTEGER NOT NULL Unix timestamp, UTC epoch seconds by application convention",
       "amount": "REAL NOT NULL; recorded account funds balance in the linked account currency",
       "no_automatic_balance_sync": false,
       "unique_per_account_and_timestamp": false,
@@ -5328,19 +5328,19 @@
     },
     {
       "file": "pvledger(1).sql",
-      "role": "authoritative source for specification 0.3-draft"
+      "role": "authoritative source for specification 0.3"
     },
     {
       "file": "pvledger(2).sql",
-      "role": "authoritative source for specification 0.4-draft; 20 additional foreign-key NOT NULL constraints"
+      "role": "authoritative source for specification 0.4; 20 additional foreign-key NOT NULL constraints"
     },
     {
       "file": "pvledger(3).sql",
-      "role": "authoritative source for v0.5-draft; default data + currency ISO/index"
+      "role": "authoritative source for v0.5; default data + currency ISO/index"
     },
     {
       "file": "pvledger(4).sql",
-      "role": "authoritative source for v0.6-draft; two historical balance tables and non-destructive CREATE commands"
+      "role": "authoritative source for v0.6; two historical balance tables and non-destructive CREATE commands"
     },
     {
       "file": "pvledger_corrected_v0.6.1.sql",
@@ -5365,10 +5365,10 @@
   ],
   "revision_history": [
     {
-      "from": "0.1-draft",
+      "from": "0.1",
       "date": "2026-11-21",
       "changes": [
-        "All date and billing_date fields use 64-bit-compatible INTEGER Unix timestamps in the target schema (seconds since 1970-01-01T00:00:00Z used as the draft unit).",
+        "All date and billing_date fields use 64-bit-compatible INTEGER Unix timestamps in the target schema (seconds since 1970-01-01T00:00:00Z used as the application unit).",
         "Application-defined integer codes, e.g. 1, 2, 3, are retained for status and state/flag fields; no DB-level enum or boolean coercion.",
         "Access control remains a placeholder, without inferred relationships.",
         "Corrected pvl_expenses_planed to pvl_expenses_planned in the target schema; source name retained for provenance and migrations.",
@@ -5376,7 +5376,7 @@
       ]
     },
     {
-      "from": "0.2-draft",
+      "from": "0.2",
       "date": "2026-11-21",
       "source_file": "pvledger(1).sql",
       "changes": [
@@ -5389,7 +5389,7 @@
       ]
     },
     {
-      "from": "0.3-draft",
+      "from": "0.3",
       "date": "2026-11-21",
       "source_file": "pvledger(2).sql",
       "changes": [
@@ -5401,7 +5401,7 @@
       ]
     },
     {
-      "from": "0.4-draft",
+      "from": "0.4",
       "date": "2026-11-22",
       "source_file": "pvledger(3).sql",
       "changes": [
@@ -5415,7 +5415,7 @@
       ]
     },
     {
-      "from": "0.5-draft",
+      "from": "0.5",
       "date": "2026-11-22",
       "source_file": "pvledger(4).sql",
       "changes": [
@@ -5428,7 +5428,7 @@
       ]
     },
     {
-      "from": "0.6-draft",
+      "from": "0.6",
       "date": "2026-11-22",
       "source_file": "pvledger(6).sql",
       "changes": [
@@ -5440,7 +5440,7 @@
       ]
     },
     {
-      "from": "0.6.1-draft",
+      "from": "0.6.1",
       "date": "2026-11-23",
       "source_file": "pvledger(7).sql",
       "changes": [
@@ -5453,7 +5453,7 @@
       ]
     },
     {
-      "from": "0.7-draft",
+      "from": "0.7",
       "date": "2026-11-23",
       "source_file": "pvledger(7).sql (two user-requested date columns added in derived pvledger_schema_v0.7.1.sql)",
       "changes": [
@@ -5466,7 +5466,7 @@
       ]
     },
     {
-      "from": "0.7.1-draft",
+      "from": "0.7.1",
       "date": "2026-11-24",
       "source_file": "db/pvledger.sql",
       "changes": [
@@ -5474,7 +5474,7 @@
       ]
     },
     {
-      "from": "0.7.2-draft",
+      "from": "0.7.2",
       "date": "2026-11-26",
       "source_file": "db/pvledger.sql",
       "changes": [

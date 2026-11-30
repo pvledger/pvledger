@@ -1,7 +1,8 @@
 # PVLedger changelog
 
-## Unreleased
+## 0.1.3 — Released 2026-11-30
 
+- Added **Total change** per currency for the selected period in **Reports → Cash flow estimates**.
 - Fixed mouse selection of the default currency during initial setup with a scrollable list. Renamed the language button to **Apply language**.
 - Added the project website link to **About**.
 - Added **Total balance change** for each account and currency total in **Reports → Projected balances**.

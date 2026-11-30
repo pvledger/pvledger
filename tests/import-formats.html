@@ -81,6 +81,25 @@ try {
   root.replaceChildren();
   const account = {id_currency: 1, currency: "AED", account_type: "current", id_account: 1, account: "Checking"};
   const baseline = 1795651200;
+  const estimates = [
+    {id_currency: 1, currency: "AED", day: baseline, basis: "actual", income: 20, expenses: 0, net: 20},
+    {id_currency: 1, currency: "AED", day: baseline + 86400, basis: "planned", income: 0, expenses: 25.5, net: -25.5},
+    {id_currency: 2, currency: "AFN", day: baseline, basis: "actual", income: 10, expenses: 0, net: 10}
+  ];
+  await workflow({...context, route: "reports/estimates", request: async route => {
+    const {searchParams} = new URL(route, location.href);
+    const from = searchParams.has("from") ? Number(searchParams.get("from")) : -Infinity;
+    const to = searchParams.has("to") ? Number(searchParams.get("to")) : Infinity;
+    return {items: estimates.filter(row => row.day >= from && row.day <= to)};
+  }});
+  const estimateChanges = () => Array.from(root.querySelectorAll("section > p"), item => item.textContent).join("\n");
+  equal(estimateChanges(), "total_change · -5.5 AED\ntotal_change · 10 AFN");
+  root.querySelector('input[name="from_date"]').valueAsNumber = baseline * 1000;
+  root.querySelector('input[name="to_date"]').valueAsNumber = baseline * 1000;
+  root.querySelector("form button").click();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  equal(estimateChanges(), "total_change · 20 AED\ntotal_change · 10 AFN");
+  root.replaceChildren();
   const reserve = {...account, account_type: "savings", account: "Reserve"};
   const total = {...account, id_account: null, account_type: null, account: null};
   const projected = [

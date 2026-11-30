@@ -365,9 +365,11 @@ export async function workflow(context) {
         continue;
       }
       if (estimates) {
+        const change = rows.reduce((sum, row) => sum + row.net, 0);
         const displayRows = rows.map(row => ({...row, basis: tr(row.basis),
           estimate_income: row.income, estimate_expenses: row.expenses}));
-        section.append(table(displayRows, ["day", "basis", "estimate_income", "estimate_expenses", "net"], route));
+        section.append(node("p", tr("total_change") + " · " + format("net", change, route) + " " + currency),
+                       table(displayRows, ["day", "basis", "estimate_income", "estimate_expenses", "net"], route));
         continue;
       }
       const chart = node("canvas");

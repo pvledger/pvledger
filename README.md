@@ -43,9 +43,9 @@ Artifacts appear in `build/packages/`. Select `package-deb`, `package-rpm`, or `
 
 | Systems | Package | Install command (substitute the generated filename) |
 | --- | --- | --- |
-| Debian / Ubuntu | `.deb` | `sudo apt install ./pvledger_0.1.2-1_amd64.deb` |
-| CentOS / Rocky Linux / Red Hat / compatible RPM systems | `.rpm` | `sudo dnf install ./pvledger-0.1.2-1.x86_64.rpm` |
-| Arch Linux / Artix / Manjaro | `.pkg.tar.zst` | `sudo pacman -U ./pvledger-0.1.2-1-x86_64.pkg.tar.zst` |
+| Debian / Ubuntu | `.deb` | `sudo apt install ./pvledger_0.1.3-1_amd64.deb` |
+| CentOS / Rocky Linux / Red Hat / compatible RPM systems | `.rpm` | `sudo dnf install ./pvledger-0.1.3-1.x86_64.rpm` |
+| Arch Linux / Artix / Manjaro | `.pkg.tar.zst` | `sudo pacman -U ./pvledger-0.1.3-1-x86_64.pkg.tar.zst` |
 
 Packages install `/opt/pvledger/bin/pvledger`, the resources under `/opt/pvledger/share/pvledger`, and service templates under `/opt/pvledger/share/doc/PVLedger`. They also install `/etc/init.d/pvledger` and `/usr/lib/systemd/system/pvledger.service` as service-manager integration files. Installation creates a system user/group named `pvledger` and a private, writable `/opt/pvledger/var` directory. The first run uses `/opt/pvledger/var/config.yaml` and `/opt/pvledger/var/data/pvledger.sqlite`; setup creates the configuration if it is missing. The service account cannot modify the executable or bundled assets.
 
@@ -100,7 +100,7 @@ and your saved YAML refers to the old asset paths, update them in **Configuratio
 
 The CMake target `package-windows` builds `pvledger.exe` and
 `pvledger-win-helper.exe` and bundles both with the runtime assets in
-`build/windows/packages/pvledger-0.1.2-windows-x64-setup.exe`. Use Visual Studio
+`build/windows/packages/pvledger-0.1.3-windows-x64-setup.exe`. Use Visual Studio
 2022 on Windows or MinGW-w64 on Linux. The Sphinx manual includes the
 [commands for both toolchains](docs/doc/en/build.rst#windows-builds).
 
@@ -133,7 +133,7 @@ The first import destination is actual expenses. The wizard accepts bank, cash a
 
 **Data → Export** offers UTF-8 CSV, OpenDocument (.ods) and Excel (.xlsx) for accounts, histories, financial entries and reference data. Choose the filters and columns, review the count and sample, then download. Relationship columns include IDs and selectable readable labels. Dates use UTC epoch seconds. Workbooks preserve column order and store amounts as numeric cells and user-entered text as literal strings. Integers with more than 15 digits use text cells to preserve their exact value. QIF, OFX and QFX are also available for actual transactions from one account and currency. A download holds up to 5,000 rows and 8 MiB. Larger datasets can be split with filters.
 
-**Reports → Cash flow estimates** shows daily income, expenses and net cash flow across all accessible current accounts or for one selected account. Through the end of today (UTC), it counts actual entries. From tomorrow it counts outstanding planned entries (status Planned, or an unset planned-expense status). Each row identifies its basis and each currency has its own table.
+**Reports → Cash flow estimates** shows daily income, expenses and net cash flow across all accessible current accounts or for one selected account. Through the end of today (UTC), it counts actual entries. From tomorrow it counts outstanding planned entries (status Planned, or an unset planned-expense status). Each row identifies its basis and each currency has its own table. **Total change** above each table sums its daily net cash flow for the selected date range, including both boundary dates.
 
 **Reports → Projected balances** charts today's recorded balance and future daily changes. Expand an account to see its chart and table. Each currency also has a total. From tomorrow (UTC), the report adds planned income and subtracts planned expenses in the account's currency. It uses outstanding plans with a date and amount. Savings balances stay flat and contribute to the total. Choose a currency or an inclusive through date to narrow the report. **Total balance change** sums the daily planned changes for each account and currency total through that date, or across all upcoming plans if the date is blank.
 
@@ -170,7 +170,7 @@ sqlite3 /path/to/pvledger.backup 'PRAGMA integrity_check; PRAGMA foreign_key_che
 
 For an offline restore, stop the application and point its configuration at a verified copy of the backup. Keep the old file until the restored instance starts and its records have been checked. Automatic upgrades create a sibling SQLite backup before changing the schema. A v0.6 database with unlinked history snapshots or a v0.7 database with populated undated income requires data reconciliation before it can be upgraded. The application refuses these upgrades and preserves the existing rows and version.
 
-PVLedger 0.1.2 upgrades to schema 0.7.3 on startup with SQLite 3.35 or newer. The migration drops the actual-income status column and preserves entries, account balances and balance history. API clients should omit `status` from actual-income writes, queries and exports.
+PVLedger 0.1.2 and later upgrade to schema 0.7.3 on startup with SQLite 3.35 or newer. The migration drops the actual-income status column and preserves entries, account balances and balance history. API clients should omit `status` from actual-income writes, queries and exports.
 
 The checked-in `db/pvledger.db` is a seeded v0.7 fixture. To try it, copy it to a working location and point `database.sqlite.path` at the copy. Startup backs up the file, upgrades its empty income tables to v0.7.3, installs the posting triggers and opens setup without reapplying the seeds.
 

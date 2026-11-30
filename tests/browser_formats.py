@@ -9,7 +9,6 @@ import sys
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
 import time
-from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 root = Path(__file__).resolve().parents[1]
@@ -46,7 +45,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), partial(Fixtures, directory=root)) as
                 time.sleep(0.1)
             port = port_file.read_text().splitlines()[0]
             target = f"http://127.0.0.1:{server.server_port}/tests/import-formats.html"
-            with urlopen(Request(f"http://127.0.0.1:{port}/json/new?" + quote(target, safe=""), method="PUT"), timeout=5):
+            with urlopen(Request(f"http://127.0.0.1:{port}/json/new?{target}", method="PUT"), timeout=5):
                 pass
             assert finished.wait(20), "Browser did not report a fixture result"
             assert results == ["passed"], results
