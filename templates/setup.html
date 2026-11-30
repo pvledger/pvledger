@@ -2,7 +2,7 @@
 <p>{{slogan}}</p>
 <form method="get" action="/setup" class="locale-form">
   <label>{{language}} <select name="lang">{{languages}}</select></label>
-  <button type="submit">{{preview}}</button>
+  <button type="submit">{{apply_language}}</button>
 </form>
 <details name="setup-mode">
   <summary>{{restore_backup}}</summary>
@@ -16,7 +16,7 @@
     <legend>{{settings}}</legend>
     <input type="hidden" name="lang" value="{{locale_id}}">
     <label>{{instance_name}} <input name="instance_name" maxlength="160"></label>
-    <label>{{default_currency}} <select name="default_currency"><option value="">—</option>{{currencies}}</select></label>
+    <label>{{default_currency}} <select name="default_currency" size="6"><option value="" selected>—</option>{{currencies}}</select></label>
     <label>{{theme}} <select name="theme">{{themes}}</select></label>
   </fieldset>
   <fieldset>

@@ -48,6 +48,7 @@ mutating requests require a CSRF token as described in the API contract.
 Project
 -------
 
+* `PVLedger project website <https://pvledger.ru>`_ (also linked from **About**)
 * `PVLedger source repository <https://forge.pvadimr.com/pvledger/pvledger>`_
 * :download:`Project license <../../../LICENSE>`
 * `Maintainer and commercial licensing <mailto:pvadimr@pvadimr.com>`_

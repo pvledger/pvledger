@@ -4,12 +4,12 @@ Get started
 First run
 ---------
 
-Open http://127.0.0.1:8080/setup. Select a language and apply the preview
-to use it during setup. Expand **Set up a fresh instance**, select the
-preferences and create the first administrator with a password of at least
-12 characters. Then sign in. To bring over an existing instance, select
-**Restore from a backup** and sign in using credentials from that backup.
-See :ref:`backups`.
+Open http://127.0.0.1:8080/setup. Select a language and click **Apply language**.
+Expand **Set up a fresh instance** and scroll the **Default currency** list to
+select a currency. Set your preferences and create the first administrator with
+a password of at least 12 characters. Then sign in. To bring over an existing
+instance, select **Restore from a backup** and sign in using credentials from
+that backup. See :ref:`backups`.
 
 .. figure:: images/setup.png
    :alt: Setup page with language, instance preferences and administrator fields
@@ -65,6 +65,9 @@ projected current balance and outstanding planned expenses in the same
 currency decrease it. See each currency total or expand an account to view
 its step chart and daily changes. Savings balances contribute to the total
 and stay flat. Select a currency or a through date to narrow the view.
+**Total balance change** shows the sum of daily planned changes for each account
+and currency total through the selected date, inclusive. If the date is blank,
+the total includes all upcoming plans.
 
 **Fund distribution** compares recorded current and savings balances by
 currency. Negative balances extend to the left of zero. The table gives the

@@ -1,5 +1,11 @@
 # PVLedger changelog
 
+## Unreleased
+
+- Fixed mouse selection of the default currency during initial setup with a scrollable list. Renamed the language button to **Apply language**.
+- Added the project website link to **About**.
+- Added **Total balance change** for each account and currency total in **Reports → Projected balances**.
+
 ## 0.1.2 — Released 2026-11-26
 
 - Added a Windows tray helper that starts and stops PVLedger, opens the default browser when the server is ready, and edits `config.yaml` with validation.

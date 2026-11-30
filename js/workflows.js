@@ -23,7 +23,7 @@ function downloadBlob(blob, filename) {
 }
 
 export async function workflow(context) {
-  const {root, route, node, tr, table, lookup, options, request,
+  const {root, route, node, tr, format, table, lookup, options, request,
          defaultCurrency, dateInput, unixTime, statusOptions} = context;
   const projection = route === "reports/balance-projection";
   const distribution = route === "reports/fund-distribution";
@@ -345,6 +345,8 @@ export async function workflow(context) {
           const wrap = node(total ? "section" : "details");
           wrap.className = "report-series";
           wrap.append(node(total ? "h3" : "summary", label));
+          const change = points.reduce((sum, row) => sum + row.delta, 0);
+          wrap.append(node("p", tr("total_balance_change") + " · " + format("delta", change, route) + " " + currency));
           const chart = node("canvas");
           chart.className = "chart";
           chart.setAttribute("role", "img");

@@ -40,7 +40,7 @@ settings: Settings
 login: Sign in
 logout: Sign out
 setup: Initial setup
-preview: Preview language
+apply_language: Apply language
 initialize: Initialize PVLedger
 instance_name: Instance name
 language: Language
@@ -156,6 +156,7 @@ fund_distribution: Fund distribution
 projection_hint: Starts with today's recorded current and savings balances. Outstanding plans from tomorrow (UTC) change current balances. Expand an account to see its chart.
 distribution_hint: Recorded current and savings balances by currency. Negative balances appear to the left of zero.
 total_balance: Total balance
+total_balance_change: Total balance change
 delta: Planned change
 account: Account
 balance_bar: Balance chart

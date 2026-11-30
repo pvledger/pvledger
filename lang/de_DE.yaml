@@ -45,7 +45,7 @@ settings: Einstellungen
 login: Anmelden
 logout: Abmelden
 setup: Ersteinrichtung
-preview: Sprachvorschau
+apply_language: Sprache anwenden
 initialize: PVLedger einrichten
 instance_name: Instanzname
 language: Sprache
@@ -79,6 +79,7 @@ fund_distribution: Guthabenverteilung
 projection_hint: Ausgangspunkt sind die heutigen Giro- und Sparkontostände. Offene Planbuchungen ab morgen (UTC) ändern die Girokontostände. Öffnen Sie ein Konto, um sein Diagramm zu sehen.
 distribution_hint: Erfasste Giro- und Sparkontostände nach Währung. Negative Salden stehen links von null.
 total_balance: Gesamtsaldo
+total_balance_change: Gesamte Saldoänderung
 delta: Geplante Änderung
 account: Konto
 balance_bar: Kontostandsdiagramm

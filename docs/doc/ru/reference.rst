@@ -49,6 +49,7 @@ JSON API доступен по префиксу ``/api/v1``. Для сеанса
 Проект
 ------
 
+* `Сайт проекта PVLedger <https://pvledger.ru>`_ (см. также раздел **О приложении**)
 * `Репозиторий PVLedger <https://forge.pvadimr.com/pvledger/pvledger>`_
 * :download:`Лицензия проекта (на английском) <../../../LICENSE>`
 * `Связь с автором и коммерческое лицензирование <mailto:pvadimr@pvadimr.com>`_

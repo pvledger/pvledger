@@ -60,6 +60,7 @@ try {
     lookup: async () => [],
     options: () => node("select"),
     dateInput: () => Object.assign(node("input"), {type: "date"}),
+    unixTime: (input, end) => input.valueAsNumber / 1000 + (end ? 86399 : 0),
     table: (items, columns) => {
       const wrapper = node("div");
       const grid = node("table");
@@ -80,15 +81,32 @@ try {
   root.replaceChildren();
   const account = {id_currency: 1, currency: "AED", account_type: "current", id_account: 1, account: "Checking"};
   const baseline = 1795651200;
+  const reserve = {...account, account_type: "savings", account: "Reserve"};
+  const total = {...account, id_account: null, account_type: null, account: null};
   const projected = [
-    {...account, id_account: null, account_type: null, account: null, day: baseline, delta: 0, amount: 100},
-    {...account, id_account: null, account_type: null, account: null, day: baseline + 86400, delta: -40, amount: 60},
+    {...total, day: baseline, delta: 0, amount: 150},
+    {...total, day: baseline + 86400, delta: -40, amount: 110},
+    {...total, day: baseline + 172800, delta: 15, amount: 125},
     {...account, day: baseline, delta: 0, amount: 100},
-    {...account, day: baseline + 86400, delta: -40, amount: 60}
+    {...account, day: baseline + 86400, delta: -40, amount: 60},
+    {...account, day: baseline + 172800, delta: 15, amount: 75},
+    {...reserve, day: baseline, delta: 0, amount: 50}
   ];
-  await workflow({...context, route: "reports/balance-projection", request: async () => ({items: projected})});
-  equal(root.querySelectorAll("canvas.chart").length, 2);
+  await workflow({...context, route: "reports/balance-projection", request: async route => {
+    const {searchParams} = new URL(route, location.href);
+    const through = searchParams.has("to") ? Number(searchParams.get("to")) : Infinity;
+    return {items: projected.filter(row => row.day <= through)};
+  }});
+  equal(root.querySelectorAll("canvas.chart").length, 3);
   equal(root.querySelector("details summary").textContent, "Checking · current_accounts");
+  equal(root.querySelector("details tbody tr:last-child").cells[2].textContent, "75");
+  const changes = () => Array.from(root.querySelectorAll(".report-series > p"), item => item.textContent).join("\n");
+  const expectedChanges = change => [change, change, 0].map(value => "total_balance_change · " + value + " AED").join("\n");
+  equal(changes(), expectedChanges(-25));
+  root.querySelector('input[name="to_date"]').valueAsNumber = (baseline + 86400) * 1000;
+  root.querySelector("form button").click();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  equal(changes(), expectedChanges(-40));
   equal(root.querySelector("details tbody tr:last-child").cells[2].textContent, "60");
   root.replaceChildren();
   const balances = [{...account, amount: -10},

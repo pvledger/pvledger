@@ -416,11 +416,16 @@ def exercise(directory):
     with server(path, port) as client:
         client.request("/", 303)
         client.request("/api/v1/income", 404)
-        for locale, title in [("ru_RU", "Первоначальная настройка"), ("kk_KZ", "Бастапқы баптау"),
-                              ("de_DE", "Ersteinrichtung")]:
-            assert title in client.request("/setup?lang=" + locale)
+        for locale, title, button in [
+            ("ru_RU", "Первоначальная настройка", "Применить язык"),
+            ("kk_KZ", "Бастапқы баптау", "Тілді қолдану"),
+            ("de_DE", "Ersteinrichtung", "Sprache anwenden"),
+        ]:
+            localized = client.request("/setup?lang=" + locale)
+            assert title in localized and f'<button type="submit">{button}</button>' in localized
         page = client.request("/setup")
         assert "Manage your finances privately" in page
+        assert '<button type="submit">Apply language</button>' in page
         setup_token = re.search(r'name="csrf" value="([a-f0-9]{64})"', page)[1]
         fields = {"lang": "en_US", "theme": "default", "default_currency": "1",
                   "username": "admin", "password": PASSWORD, "instance_name": "<Local & private>"}
@@ -440,6 +445,7 @@ def exercise(directory):
         assert "(c) 2026 Vadim Prishlyak" in about
         new_tab = 'target="_blank" rel="noopener noreferrer"'
         assert f'<a href="mailto:pvadimr@pvadimr.com" {new_tab}>pvadimr@pvadimr.com</a>' in about
+        assert f'<a href="https://pvledger.ru" {new_tab}>https://pvledger.ru</a>' in about
         source_url = "https://forge.pvadimr.com/pvledger/pvledger"
         assert f'<a href="{source_url}" {new_tab}>{source_url}</a>' in about
         assert (f'<a href="https://www.gnu.org/licenses/agpl-3.0.html" {new_tab}>'

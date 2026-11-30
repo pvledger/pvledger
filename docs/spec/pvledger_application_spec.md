@@ -1,14 +1,14 @@
 # PVLedger — Web Application Specification
 
-**Document version:** Draft v0.14\
-**Date:** 2026-11-26\
+**Document version:** Draft v0.15\
+**Date:** 2026-11-30\
 **Product:** PVLedger  
 **Application release:** 0.1.2 (released 2026-11-26)\
 **Slogan:** “Manage your finances privately”\
 **Document status:** Working draft — requirements and proposed architecture; not a final implementation contract  
 **Database reference:** SQLite schema v0.7.3. [Database specification](pvledger_database_spec.md)\
 **Target release:** v1 (SQLite-first)  
-**Scope of this revision:** Schema v0.7.3 startup migration, actual income without status, unique export choices, projected account balances and fund distribution.
+**Scope of this revision:** First-run language and currency controls, the About project link, and total balance change in projected balances.
 
 > **Reading guide:** **Required** means supplied by the project owner or established in the attached database specification. **Proposed** is a starting implementation choice that may be changed. **Later** means explicitly deferred or not yet specified. The database specification and its source SQL govern the *existing* schema; this document must not be read as permission to modify it silently.
 
@@ -153,7 +153,7 @@ PVLedger is offered under AGPL-3.0-only or a separate written commercial license
 | APP-055 | Supply a selectable dark theme alongside the light theme | Required by owner, v0.7 | Must |
 | APP-056 | Add QIF, OFX and QFX transaction downloads to the Export Wizard alongside CSV | Required by owner, v0.7 | Must |
 | APP-057 | Display “Manage your finances privately” during setup and on the About page. Show the application release version on About, in the CLI and in the version API | Required by owner, v0.8 | Must |
-| APP-058 | Show system information on About and open its contact, source and license links in a new tab or window | Required by owner, v0.8 | Must |
+| APP-058 | Show system information on About and open its contact, project website, source and license links in a new tab or window | Required by owner, v0.8 and v0.15 | Must |
 | APP-059 | Add Spending over time under Reports, with UTC daily totals of actual expenses by currency, a chart and a matching table | Required by owner, v0.8 | Must |
 | APP-060 | Report daily actual and estimated cash flow across all authorized current accounts or one selected account | Required by owner, v0.10 | Must |
 | APP-061 | Export tabular selections to ODS and XLSX workbooks | Required by owner, v0.10 | Must |
@@ -183,7 +183,7 @@ PVLedger is offered under AGPL-3.0-only or a separate written commercial license
 | Reports | Category breakdowns, daily spending, cash flow estimates and balance history with date, account and currency filters and accessible tables | Actual and planned entries and recorded current/savings balance histories |
 | System | Login, first-run setup, help/about, error pages | Application services |
 
-The About page retains the application name, slogan, and version. It displays `(c) 2026 Vadim Prishlyak`, the email address `pvadimr@pvadimr.com` as a `mailto:` link, the source repository URL `https://forge.pvadimr.com/pvledger/pvledger` as an HTTPS link, and the license name GNU Affero General Public License v3.0 (AGPL-3.0-only) linked to the GNU license text. A separate email link requests commercial licensing terms. Each link requests a new browser tab or window. The browser or operating system handles the email link using the configured mail application. A System information section lists the server OS and Linux kernel release or Windows build number, CPU architecture, running SQLite library version and database schema version from `pvl_settings.db_version`.
+The About page retains the application name, slogan, and version. It displays `(c) 2026 Vadim Prishlyak`, the email address `pvadimr@pvadimr.com` as a `mailto:` link, the project website `https://pvledger.ru`, the source repository URL `https://forge.pvadimr.com/pvledger/pvledger` as an HTTPS link, and the license name GNU Affero General Public License v3.0 (AGPL-3.0-only) linked to the GNU license text. A separate email link requests commercial licensing terms. Each link requests a new browser tab or window. The browser or operating system handles the email link using the configured mail application. A System information section lists the server OS and Linux kernel release or Windows build number, CPU architecture, running SQLite library version and database schema version from `pvl_settings.db_version`.
 
 **Required navigation placement:** a **vertical sidebar on the left** on desktop/tablet layouts. **Proposed menu order:** Dashboard · Accounts (Current / Savings / Credit; Balance History on Current/Savings account detail) · Income (Actual / Planned) · Expenses (Actual / Planned / Recurring / Categories) · Debts · Taxes · Banks · **Reports** (Expense Breakdown / Spending over time / Cash flow estimates / Balance History / Projected balances / Fund distribution) · **Data** (Import / Export) · Administration (Users / Plugins / Settings) · Reference Data (Countries / Currencies) · About. Child items should expand beneath the parent item. On narrow screens, preserve the menu as a left-origin sliding drawer opened by an accessible menu control; do not change it to a top horizontal desktop menu.
 
@@ -314,7 +314,7 @@ Actual income follows the insert-time posting rule in §3.2. Planned income can 
 | Report | Suggested visualization | Source/accuracy rule |
 |---|---|---|
 | Cash flow estimates | Daily table per currency showing entry type, income, expenses and net cash flow | Default to all authorized current accounts and currencies. Allow one account, currency and inclusive date limits. Through today (UTC), use actual income and expenses. From tomorrow, use planned entries with status 0 and planned expenses with unset status. Use the account currency for income and the entry currency for expenses. Sum signed amounts, subtract expenses from income and omit entries missing a date or amount. |
-| Projected balances | Step chart and dated balance table for each account and each currency total | Start at the recorded current and savings balances today (UTC). From tomorrow, add status 0 planned income and subtract planned expenses with status 0 or unset status in the account currency. Group dated changes by UTC day. Accounts with no qualifying plans stay flat. Allow currency and inclusive through-date filters. Include only accounts with a recorded balance. |
+| Projected balances | Step chart, dated balance table, and **Total balance change** for each account and each currency total | Start at the recorded current and savings balances today (UTC). From tomorrow, add status 0 planned income and subtract planned expenses with status 0 or unset status in the account currency. Group dated changes by UTC day. Sum each series' daily changes through the selected date, inclusive, or across all upcoming plans when the date is blank. Show zero change for series with no qualifying plans. Allow currency and through-date filters. Include only accounts with a recorded balance. |
 | Fund distribution | Signed horizontal bars and exact balances by currency | Compare recorded current and savings balances for visible accounts. Show negative values to the left of zero. Credit account amounts represent debt and are displayed in the credit account section. Allow a currency filter. |
 | Expense distribution by category | Pie chart with amounts and percentages, plus accessible table | `pvl_expenses` grouped by `pvl_expenses_categories`, respecting account/currency/date filtering |
 | Spending over time | Daily line chart with points and a Day (UTC) / Amount table per currency | Sum recorded amounts from actual `pvl_expenses` by UTC calendar day and expense currency. Apply account access and inclusive date filters to individual expenses before grouping. Preserve signed amounts and omit rows without a usable date or amount. Show only days with qualifying records, in chronological order. |
@@ -341,10 +341,10 @@ On startup, PVLedger loads its selected configuration, validates paths and datab
 
 After selecting a language the operator chooses a fresh instance or a database restore. Restore accepts a PVLedger SQLite backup, validates it as described below, persists a missing bootstrap configuration and opens login using the restored accounts and settings. The fresh-instance path follows these steps.
 
-1. **Welcome / Language** — choose available locale (`en_US`, `ru_RU`, `kk_KZ`, `de_DE`, etc.); load translations immediately; preview app name.
+1. **Welcome / Language** — choose an available locale (`en_US`, `ru_RU`, `kk_KZ`, `de_DE`, etc.) and select **Apply language** to display the wizard in that locale.
 2. **Database** — SQLite path for v1; future engines display host, port, database, username and password options but are disabled until supported.
 3. **Application server** — choose listening port, confirm local/private network exposure and configuration file location.
-4. **Instance preferences** — optional instance name (default blank), default currency, and theme.
+4. **Instance preferences** — optional instance name (default blank), default currency, and theme. The default currency list stays visible and scrolls, supports selection by mouse and keyboard, and starts with the blank option selected.
 5. **Administrator** — create the first user with username, password and optional display/personal names. Assign seeded role ID `1` (Administrator).
 6. **Review and initialize** — show a redacted settings summary; validate paths, permissions, database write access and locale files; initialize schema and reference data.
 7. **Complete** — confirm setup and direct the administrator to login/dashboard; setup routes become unavailable after successful completion.
@@ -1091,11 +1091,12 @@ These are **not** settled by the attached database contract or the original appl
 
 A first usable release is ready for review when all of the following are demonstrated:
 
-- [ ] The root and packaged installations include the AGPL v3 license text. The About page displays the slogan, application version, copyright and server system information. Its contact email, source repository and license links open in a new tab or window according to browser and mail-handler preferences.
+- [ ] The root and packaged installations include the AGPL v3 license text. The About page displays the slogan, application version, copyright and server system information. Its contact email, project website, source repository and license links open in a new tab or window according to browser and mail-handler preferences.
 - [ ] The CMake output/installed executable is named **`pvledger`** (no remaining `vpledger` command) and `pvledger --help` / `pvledger --version` work without an initialized DB.
 - [ ] `pvledger -c <config-path>` starts a local Oat++ web server or launches secure first-run setup.
 - [ ] Valid YAML config controls SQLite path, port, language path, plugins path and themes path.
 - [ ] The wizard can restore an initialized ledger with its users and settings. The fresh setup path selects a locale, configures settings, creates the first admin and finishes without exposing setup routes afterward.
+- [ ] **Apply language** updates the setup wizard to the chosen locale. The default currency can be selected with a mouse or keyboard and is saved at initialization.
 - [ ] Database matches the v0.7.3 contract with four posting/history triggers and **20 tables, 118 columns, 26 foreign keys (25 required, 1 optional), one explicit secondary index** and **430 reference rows imported once**.
 - [ ] Exactly one `pvl_settings` record exists after setup; `db_version` is used for migrations.
 - [ ] Users can log in/out and role checks are enforced on both UI and API routes.
@@ -1112,6 +1113,7 @@ A first usable release is ready for review when all of the following are demonst
 - [ ] Plugin discovery, registration and controlled enable/disable work with at least one sample plugin.
 - [ ] No unsafe cross-currency aggregation or unapproved automatic balance mutation is performed.
 - [ ] Cash flow estimates switch from actuals to plans at tomorrow’s UTC midnight and respect account ownership and currency.
+- [ ] Projected balances show the net change over the selected period for each account and currency total, including zero for a flat series.
 - [ ] Database downloads and both restore forms round-trip balances, history, settings and users. A failed restore preserves the live ledger.
 - [ ] Restore/upgrade tests preserve an existing database; errors are logged without secrets.
 - [ ] Required repository paths exist: `src/`, `src/headers/`, `templates/`, `js/`, `docs/`, `docs/doc/`, `docs/spec/`, root `README.md`, `Dockerfile` and `docker-compose.yaml`.
@@ -1159,3 +1161,4 @@ The schema and database specification are maintained in the repository. [SQLite 
 | v0.12 | 2026-11-25 | Documented the English and Russian Sphinx manuals, their screenshots and reference material, and the standalone static-site build. |
 | v0.13 | 2026-11-25 | Specified the Windows tray helper, Visual Studio and Linux cross-builds, NSIS installation and uninstallation, and per-user mutable state. |
 | v0.14 | 2026-11-26 | Released application 0.1.2. Specified the schema v0.7.3 startup migration, the single QFX export choice, projected balances and fund distribution. |
+| v0.15 | 2026-11-30 | Specified the first-run language and currency controls, the About project link, and total balance change over the projected period. |

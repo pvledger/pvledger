@@ -8,7 +8,7 @@ Copyright (c) 2026 Vadim Prishlyak. PVLedger is available under AGPL-3.0-only or
 
 ## Documentation
 
-The Sphinx manuals cover installation, everyday use, backups, and project progress in [English](docs/doc/en/index.rst) and [Russian](docs/doc/ru/index.rst). See the [documentation build and publishing guide](docs/doc/en/publishing.rst) to preview both editions or deploy them to a static site.
+The Sphinx manuals cover installation, everyday use, backups, and project progress in [English](docs/doc/en/index.rst) and [Russian](docs/doc/ru/index.rst). See the [documentation build and publishing guide](docs/doc/en/publishing.rst) to preview both editions or deploy them to a static site. The application's **About** page links to the [PVLedger project website](https://pvledger.ru).
 
 ## Build and run
 
@@ -22,6 +22,8 @@ ctest --test-dir build --output-on-failure
 ```
 
 Open `http://127.0.0.1:8080` and choose **Set up a fresh instance** to set preferences and create the first administrator, or **Restore from a backup** to recover an existing ledger and its users. The example configuration creates a fresh database in `src/config/data`. To bootstrap a missing configuration, pass a new YAML filename in an existing writable directory. PVLedger uses port 8080, its distributed assets, and `data/pvledger.sqlite` relative to that directory, then writes the configuration when setup is submitted. To select a different database or port, provide a configuration file before starting. Setup listens on loopback and closes when either setup path succeeds. Restart after setup to apply any non-loopback binding in an existing configuration.
+
+To change the wizard's language, select it and click **Apply language**. For a fresh instance, scroll the **Default currency** list and select a currency, or leave the blank option selected.
 
 The default static build verifies the final ELF has no interpreter or shared-library dependencies. Supply a static library prefix through `CMAKE_PREFIX_PATH` if needed. Use `-DPVLEDGER_STATIC=OFF` for a dynamically linked development build.
 
@@ -133,7 +135,7 @@ The first import destination is actual expenses. The wizard accepts bank, cash a
 
 **Reports → Cash flow estimates** shows daily income, expenses and net cash flow across all accessible current accounts or for one selected account. Through the end of today (UTC), it counts actual entries. From tomorrow it counts outstanding planned entries (status Planned, or an unset planned-expense status). Each row identifies its basis and each currency has its own table.
 
-**Reports → Projected balances** charts today's recorded balance and future daily changes. Expand an account to see its chart and table. Each currency also has a total. From tomorrow (UTC), the report adds planned income and subtracts planned expenses in the account's currency. It uses outstanding plans with a date and amount. Savings balances stay flat and contribute to the total. Choose a currency or a through date to narrow the report.
+**Reports → Projected balances** charts today's recorded balance and future daily changes. Expand an account to see its chart and table. Each currency also has a total. From tomorrow (UTC), the report adds planned income and subtracts planned expenses in the account's currency. It uses outstanding plans with a date and amount. Savings balances stay flat and contribute to the total. Choose a currency or an inclusive through date to narrow the report. **Total balance change** sums the daily planned changes for each account and currency total through that date, or across all upcoming plans if the date is blank.
 
 **Reports → Fund distribution** compares the recorded balances of visible current and savings accounts with signed bars and a table for each currency. Both reports use accounts with a recorded balance. Credit account amounts represent debt, which is shown in the credit account section.
 
