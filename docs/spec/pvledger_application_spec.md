@@ -939,12 +939,11 @@ These commands are implemented by the repository's `CMakeLists.txt`.
 - Document volume ownership/permissions, backup behavior, network exposure, and where to supply local configuration. The deployment should default to private/local access rather than automatically publishing financial data to the public Internet.
 - Docker Compose is an optional operational convenience, not a replacement for CMake or a dependency of normal application execution.
 
-**Proposed Docker workflow (once files are implemented):**
+To use the published image from Docker Hub, run `docker compose up --no-build -d`. To build and run the checkout locally, set a local image tag.
 
 ```bash
-docker build -t pvledger:local .
-docker compose -f docker-compose.yaml up --build -d
-docker compose -f docker-compose.yaml down
+PVLEDGER_IMAGE=pvledger:local docker compose up --build -d
+docker compose down
 ```
 
 The exact service configuration, image base, volume mappings, listening address, and exposed ports remain implementation decisions.

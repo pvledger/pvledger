@@ -158,14 +158,22 @@ and checks installation, permissions and removal.
 Docker Compose
 --------------
 
-Run these commands from the source checkout.
+From the source checkout, start PVLedger with the
+``pvadimr/pvledger:latest`` image from Docker Hub.
 
 .. code-block:: sh
 
-   docker compose up --build -d
-   docker compose logs -f pvledger
+   docker compose up --no-build -d
+
+To build and run the image from the checkout, use a local tag.
+
+.. code-block:: sh
+
+   PVLEDGER_IMAGE=pvledger:local docker compose up --build -d
 
 Open http://127.0.0.1:8080/setup. Compose publishes port 8080 on host
 loopback and persists configuration and the database in the
 ``pvledger-data`` named volume mounted at ``/var/lib/pvledger``.
+Both commands use the same volume. Use ``docker compose logs -f pvledger``
+to follow the logs.
 ``docker compose down`` stops the stack and retains that volume.

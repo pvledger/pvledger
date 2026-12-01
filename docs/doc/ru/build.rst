@@ -160,14 +160,22 @@ unzip tar perl ninja-build nsis g++-mingw-w64-x86-64-posix``. Для Perl
 Docker Compose
 --------------
 
-Выполните команды из корня репозитория.
+Из корня репозитория запустите PVLedger с образом
+``pvadimr/pvledger:latest`` из Docker Hub.
 
 .. code-block:: sh
 
-   docker compose up --build -d
-   docker compose logs -f pvledger
+   docker compose up --no-build -d
+
+Чтобы собрать и запустить образ из исходного кода, используйте локальный тег.
+
+.. code-block:: sh
+
+   PVLEDGER_IMAGE=pvledger:local docker compose up --build -d
 
 Откройте http://127.0.0.1:8080/setup. Compose публикует порт 8080 на
 локальном адресе хоста и хранит конфигурацию и базу в именованном томе
-``pvledger-data``, подключённом к ``/var/lib/pvledger``. Команда
+``pvledger-data``, подключённом к ``/var/lib/pvledger``. Обе команды запуска
+используют один и тот же том. Чтобы просмотреть журнал, выполните
+``docker compose logs -f pvledger``. Команда
 ``docker compose down`` останавливает контейнер и сохраняет этот том.
