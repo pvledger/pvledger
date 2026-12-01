@@ -1,6 +1,8 @@
 services:
   pvledger:
+    image: ${PVLEDGER_IMAGE:-pvadimr/pvledger:latest}
     build: .
+    pull_policy: always
     ports:
       - "127.0.0.1:8080:8080"
     environment:
