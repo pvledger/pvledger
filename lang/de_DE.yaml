@@ -76,7 +76,7 @@ day: Tag (UTC)
 balance_timeline: Kontostandsverlauf
 balance_projection: Prognostizierte Kontostände
 fund_distribution: Guthabenverteilung
-projection_hint: Ausgangspunkt sind die heutigen Giro- und Sparkontostände. Offene Planbuchungen ab morgen (UTC) ändern die Girokontostände. Öffnen Sie ein Konto, um sein Diagramm zu sehen.
+projection_hint: Ausgangspunkt sind die heutigen Giro- und Sparkontostände. Offene Planbuchungen und jährlich wiederkehrende Ausgaben ab morgen (UTC) ändern die Girokontostände. Öffnen Sie ein Konto, um sein Diagramm zu sehen.
 distribution_hint: Erfasste Giro- und Sparkontostände nach Währung. Negative Salden stehen links von null.
 total_balance: Gesamtsaldo
 total_balance_change: Gesamte Saldoänderung
@@ -95,7 +95,7 @@ theme_default: Hell
 theme_dark: Dunkel
 commercial_license: Kommerzielle Lizenz für proprietäre Änderungen anfragen
 estimates: Cashflow-Prognose
-estimates_hint: Bis einschließlich heute (UTC) werden tatsächliche Buchungen summiert, ab morgen offene geplante Buchungen.
+estimates_hint: Bis einschließlich heute (UTC) werden tatsächliche Buchungen summiert, ab morgen offene Planbuchungen und jährlich wiederkehrende Ausgaben.
 estimate_income: Einnahmen
 estimate_expenses: Ausgaben
 net: Netto-Cashflow

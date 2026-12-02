@@ -51,9 +51,10 @@ Reports
 
 Open **Reports → Cash flow estimates** to see daily income, expenses and
 net cash flow by currency. The report includes actual entries through today
-in UTC and outstanding plans starting tomorrow. Filter by current account,
-currency or date range. **Total change** above each currency table sums its
-daily net cash flow for the selected dates, including both boundary dates.
+in UTC and outstanding plans and recurring expenses starting tomorrow. Filter
+by current account, currency or date range. **Total change** above each currency
+table sums its daily net cash flow for the selected dates, including both boundary
+dates.
 
 .. figure:: images/cash-flow.png
    :alt: Cash flow table with actual and planned rows for the demo account
@@ -63,12 +64,19 @@ daily net cash flow for the selected dates, including both boundary dates.
 **Projected balances** starts with today's recorded current and savings
 balances. From tomorrow (UTC), outstanding planned income increases the
 projected current balance and outstanding planned expenses in the same
-currency decrease it. See each currency total or expand an account to view
-its step chart and daily changes. Savings balances contribute to the total
-and stay flat. Select a currency or a through date to narrow the view.
-**Total balance change** shows the sum of daily planned changes for each account
-and currency total through the selected date, inclusive. If the date is blank,
-the total includes all upcoming plans.
+currency and recurring expenses decrease it. See each currency total or expand
+an account to view its step chart and daily changes. Savings balances contribute
+to the total and stay flat. Select a currency or a through date to narrow the
+view. **Total balance change** shows the sum of daily projected changes for each
+account and currency through the selected date, inclusive.
+
+To schedule an annual payment in both reports, add it under **Expenses → Recurring
+expenses** and choose a date with the payment's month and day. Both reports use
+the linked current account's currency. February 29 counts in leap years only.
+With the end date blank, the reports include all upcoming dated plans and one
+year of recurring expenses from tomorrow or the selected start date, whichever
+is later. The recurring period extends through the last dated plan if it falls
+later.
 
 **Fund distribution** compares recorded current and savings balances by
 currency. Negative balances extend to the left of zero. The table gives the

@@ -3975,8 +3975,8 @@
     },
     {
       "name": "pvl_expenses_recurring",
-      "description": "Recurring expense records linked to a required expense category and current account; recurrence frequency is not explicitly modeled.",
-      "description_status": "inferred; editable",
+      "description": "Annual expense records linked to a required expense category and current account. The reporting schedule is an application convention.",
+      "description_status": "application convention",
       "columns": [
         {
           "name": "id",
@@ -4056,8 +4056,8 @@
         },
         {
           "name": "amount",
-          "description": "Recurring amount, if recorded.",
-          "description_status": "inferred",
+          "description": "Signed recurring amount in the linked current account's currency.",
+          "description_status": "application convention",
           "source_declared_type": "REAL",
           "logical_type": "floating_point",
           "nullable": true,
@@ -4070,8 +4070,8 @@
         },
         {
           "name": "date",
-          "description": "Unix timestamp for the recurring-expense date; recurrence frequency is not defined in this table.",
-          "description_status": "storage format confirmed by user; business meaning inferred",
+          "description": "Unix timestamp whose UTC month and day give the annual date used in forecasts.",
+          "description_status": "application convention",
           "source_declared_type": "INTEGER",
           "logical_type": "unix_timestamp",
           "nullable": true,
@@ -4126,7 +4126,10 @@
       "check_constraints": [],
       "explicit_indexes": [],
       "source_create_sql": "CREATE TABLE \"pvl_expenses_recurring\" (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT, id_category INTEGER REFERENCES pvl_expenses_categories (id) NOT NULL, id_account INTEGER REFERENCES pvl_accounts_current (id) NOT NULL, amount REAL, date INTEGER);",
-      "additional_notes": [],
+      "additional_notes": [
+        "Forecasts use occurrences at UTC midnight, and February 29 occurs in leap years only.",
+        "A valid date and finite numeric amount are required for a row to contribute. Forecasts leave the stored records and balances untouched."
+      ],
       "source_name": "pvl_expenses_recurring",
       "target_create_sql_sqlite": "CREATE TABLE \"pvl_expenses_recurring\" (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT, id_category INTEGER REFERENCES pvl_expenses_categories (id) NOT NULL, id_account INTEGER REFERENCES pvl_accounts_current (id) NOT NULL, amount REAL, date INTEGER);"
     },
@@ -5075,7 +5078,6 @@
     "The country ISO code has no UNIQUE constraint, despite seeded values being distinct.",
     "Imported country/currency names are preserved as supplied; multilingual name variants and special-purpose codes may need separate localization records.",
     "SQLite requires PRAGMA foreign_keys=ON on application connections; FK ON DELETE/UPDATE actions default to NO ACTION.",
-    "Specify recurrence rules for pvl_expenses_recurring and date/amount update workflows.",
     "No history indexes on (id_account, date); add only with a future approved schema revision if needed.",
     "v0.6 initialization dropped DROP TABLE statements; seed INSERTs still use fixed IDs and will fail on rerun against an initialized database.",
     "v0.6.1 requires historical current-account id_account NOT NULL. If migrating a populated v0.6 database, resolve any existing NULL account references before rebuilding the table.",

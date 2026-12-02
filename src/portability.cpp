@@ -271,6 +271,48 @@ Value lookup(Repository& db, const std::string& route, int role, Json::Int64 use
                     " ORDER BY label COLLATE NOCASE,e.id LIMIT 100 OFFSET ?", query.args);
 }
 
+static constexpr char reportClock[] = R"sql(WITH RECURSIVE
+    today(day) AS (SELECT CAST(strftime('%s','now','start of day') AS INTEGER)))sql";
+
+static std::string recurringSchedule(const std::string& source) {
+    // Both reports supply scoped recurring rows and dated entries for the same window.
+    return ", recurring_source AS (" + source + R"sql(),
+        recurring_expenses AS (
+            SELECT id_account,id_currency,amount,strftime('%m-%d',date,'unixepoch') AS month_day
+            FROM recurring_source
+            WHERE typeof(date)='integer' AND date BETWEEN -62135596800 AND 253402300799
+                  AND typeof(amount) IN ('integer','real') AND abs(amount)<=1.7976931348623157e308
+        ),
+        recurrence_start(day,through) AS (
+            SELECT MAX(day+86400,COALESCE(?,day+86400)),? FROM today
+        ),
+        recurrence_window(first_day,last_day) AS (
+            SELECT start.day,COALESCE(start.through,MAX(
+                COALESCE(CAST(strftime('%s',start.day,'unixepoch','+1 year','-1 second') AS INTEGER),253402300799),
+                COALESCE((SELECT MAX(date) FROM dated_entries WHERE date BETWEEN start.day AND 253402300799),start.day)
+            )) FROM recurrence_start start
+        ),
+        recurrence_years(year) AS (
+            SELECT CAST(strftime('%Y',first_day,'unixepoch') AS INTEGER)
+            FROM recurrence_window
+            WHERE first_day<=last_day AND EXISTS (SELECT 1 FROM recurring_expenses)
+            UNION ALL
+            SELECT year+1 FROM recurrence_years CROSS JOIN recurrence_window
+            WHERE year<CAST(strftime('%Y',last_day,'unixepoch') AS INTEGER)
+        ),
+        recurring_dates AS (
+            SELECT e.id_account,e.id_currency,e.amount,e.month_day,
+                   CAST(strftime('%s',printf('%04d-%s',y.year,e.month_day)) AS INTEGER) AS date
+            FROM recurring_expenses e CROSS JOIN recurrence_years y
+        ),
+        occurrences AS (
+            SELECT e.id_account,e.id_currency,e.amount,e.date
+            FROM recurring_dates e CROSS JOIN recurrence_window
+            -- SQLite can normalize February 29 to March 1 in a non-leap year.
+            WHERE e.date BETWEEN first_day AND last_day AND strftime('%m-%d',e.date,'unixepoch')=e.month_day
+        ))sql";
+}
+
 static Value estimates(Repository& db, const Params& filters, int role, Json::Int64 user) {
     std::string entries;
     std::vector<Value> args;
@@ -285,14 +327,24 @@ static Value estimates(Repository& db, const Params& filters, int role, Json::In
                    (planned ? "'planned'" : "'actual'") + " AS basis," +
                    (income ? "e.amount AS income,0 AS expenses" : "0 AS income,e.amount AS expenses") +
                    query.from + query.condition + (query.condition.empty() ? " WHERE " : " AND ") +
-                   "e.amount IS NOT NULL AND e.date" + (planned ? ">=" : "<") +
-                   "CAST(strftime('%s','now','start of day','+1 day') AS INTEGER)";
+                   "e.amount IS NOT NULL AND e.date" + (planned ? ">=" : "<") + "(SELECT day+86400 FROM today)";
         if (planned) entries += " AND (e.status=0 OR e.status IS NULL)";
         args.insert(args.end(), query.args.begin(), query.args.end());
     }
+    Params scope = filters;
+    const auto from = scope.extract("from");
+    const auto to = scope.extract("to");
+    const auto recurring = selectData(datasetFor("recurring-expenses"), scope, role, user);
+    args.insert(args.end(), recurring.args.begin(), recurring.args.end());
+    args.push_back(from.empty() ? Value() : Value(Json::Int64(integer(from.mapped()))));
+    args.push_back(to.empty() ? Value() : Value(Json::Int64(integer(to.mapped()))));
+
     Value result;
     result["items"] = limitedQuery(db,
-        "WITH entries AS (" + entries + ") SELECT c.id AS id_currency,COALESCE(NULLIF(c.iso,''),c.name) AS currency,"
+        std::string(reportClock) + ", dated_entries AS (" + entries + ")" +
+        recurringSchedule("SELECT e.id_account,a.id_currency,e.amount,e.date" + recurring.from + recurring.condition) +
+        ", entries AS (SELECT * FROM dated_entries UNION ALL SELECT id_currency,date,'planned',0,amount FROM occurrences)"
+        " SELECT c.id AS id_currency,COALESCE(NULLIF(c.iso,''),c.name) AS currency,"
         "CAST(strftime('%s',e.date,'unixepoch','start of day') AS INTEGER) AS day,e.basis,"
         "SUM(e.income) AS income,SUM(e.expenses) AS expenses,SUM(e.income)-SUM(e.expenses) AS net"
         " FROM entries e JOIN pvl_currencies c ON c.id=e.id_currency GROUP BY c.id,day,e.basis"
@@ -315,19 +367,34 @@ static Value balancesReport(Repository& db, const Params& filters, int role, Jso
                     "typeof(e.amount) IN ('integer','real') AND abs(e.amount)<=1.7976931348623157e308";
         args.insert(args.end(), query.args.begin(), query.args.end());
     }
-    std::string sql = "WITH accounts AS (" + accounts + ")";
+    std::string sql;
     if (projection) {
+        const auto end = through.empty() ? Value() : Value(Json::Int64(integer(through.mapped())));
+        require(end.isNull() || (end.asInt64() >= -62135596800LL && end.asInt64() <= 253402300799LL));
+        args.emplace_back();
+        args.push_back(end);
+
+        sql = std::string(reportClock) + ", accounts AS (" + accounts + ")";
         sql += R"sql(,
-            today(day) AS (SELECT CAST(strftime('%s','now','start of day') AS INTEGER)),
-            plans AS (
+            dated_entries AS (
                 SELECT a.id_account,a.id_currency,e.date,e.amount AS delta
                 FROM accounts a JOIN pvl_income_planned e ON e.id_account=a.id_account
-                WHERE a.account_type='current' AND e.status=0
+                WHERE a.account_type='current' AND e.status=0 AND typeof(e.date)='integer'
+                      AND typeof(e.amount) IN ('integer','real') AND abs(e.amount)<=1.7976931348623157e308
                 UNION ALL
                 SELECT a.id_account,a.id_currency,e.date,-e.amount
                 FROM accounts a JOIN pvl_expenses_planned e ON e.id_account=a.id_account
                 WHERE a.account_type='current' AND a.id_currency=e.id_currency AND (e.status=0 OR e.status IS NULL)
-                      AND typeof(e.amount) IN ('integer','real')
+                      AND typeof(e.date)='integer' AND typeof(e.amount) IN ('integer','real')
+                      AND abs(e.amount)<=1.7976931348623157e308
+            ))sql";
+        sql += recurringSchedule("SELECT e.id_account,a.id_currency,e.amount,e.date FROM accounts a"
+                                 " JOIN pvl_expenses_recurring e ON e.id_account=a.id_account WHERE a.account_type='current'");
+        sql += R"sql(,
+            plans AS (
+                SELECT * FROM dated_entries
+                UNION ALL
+                SELECT id_account,id_currency,date,-amount FROM occurrences
             ),
             changes AS (
                 SELECT account_type,id_account,id_currency,day,amount AS movement,0 AS delta FROM accounts CROSS JOIN today
@@ -335,9 +402,8 @@ static Value balancesReport(Repository& db, const Params& filters, int role, Jso
                 SELECT 'current',id_account,id_currency,
                        CAST(strftime('%s',date,'unixepoch','start of day') AS INTEGER),
                        SUM(delta),SUM(delta)
-                FROM plans CROSS JOIN today
-                WHERE typeof(date)='integer' AND date BETWEEN today.day+86400 AND ?
-                      AND typeof(delta) IN ('integer','real') AND abs(delta)<=1.7976931348623157e308
+                FROM plans CROSS JOIN recurrence_window
+                WHERE date BETWEEN first_day AND last_day
                 GROUP BY id_account,id_currency,date/86400
             ),
             series AS (
@@ -352,11 +418,9 @@ static Value balancesReport(Repository& db, const Params& filters, int role, Jso
             FROM series s JOIN pvl_currencies c ON c.id=s.id_currency
             LEFT JOIN accounts a ON a.account_type=s.account_type AND a.id_account=s.id_account
             ORDER BY s.id_currency,s.account_type,s.id_account,s.day)sql";
-        const auto end = through.empty() ? 253402300799LL : integer(through.mapped());
-        require(end >= -62135596800LL && end <= 253402300799LL);
-        args.emplace_back(Json::Int64(end));
     } else {
-        sql += " SELECT a.*,COALESCE(NULLIF(c.iso,''),c.name) AS currency"
+        sql = "WITH accounts AS (" + accounts + ")"
+               " SELECT a.*,COALESCE(NULLIF(c.iso,''),c.name) AS currency"
                " FROM accounts a JOIN pvl_currencies c ON c.id=a.id_currency"
                " ORDER BY c.id,a.amount DESC,a.account_type,a.id_account";
     }

@@ -299,9 +299,9 @@ Table `description` metadata is editable and **not** an extra database column. P
 
 ### 3.13 `pvl_expenses_recurring`
 
-**description:** Recurring expense records linked to a required expense category and current account; recurrence frequency is not explicitly modeled.
+**description:** Annual expense records linked to a required expense category and current account. The reporting schedule is an application convention.
 
-**description status:** inferred; editable.
+**description status:** application convention.
 
 | Column | SQLite type | Nullable | Keys / constraints | Description |
 |---|---|---|---|---|
@@ -310,8 +310,10 @@ Table `description` metadata is editable and **not** an extra database column. P
 | `description` | `TEXT` | YES | — | Optional recurring-expense notes. |
 | `id_category` | `INTEGER` | NO | NOT NULL; FK → `pvl_expenses_categories.id` | Required expense-category reference. |
 | `id_account` | `INTEGER` | NO | NOT NULL; FK → `pvl_accounts_current.id` | Required current-account reference. |
-| `amount` | `REAL` | YES | — | Recurring amount, if recorded. |
-| `date` | `INTEGER` | YES | — | Unix timestamp for the recurring-expense date; recurrence frequency is not defined in this table. |
+| `amount` | `REAL` | YES | — | Signed recurring amount in the linked current account's currency. |
+| `date` | `INTEGER` | YES | — | Unix timestamp whose UTC month and day give the annual date used in forecasts. |
+
+Forecasts use occurrences at UTC midnight, and February 29 occurs in leap years only. A valid date and finite numeric amount are required for a row to contribute. Forecasts leave the stored records and balances untouched.
 
 ### 3.14 `pvl_income`
 
@@ -1000,7 +1002,7 @@ All currency seed-row `description` values are SQL `NULL`.
 - [ ] The country ISO code has no UNIQUE constraint, despite seeded values being distinct.
 - [ ] Imported country/currency names are preserved as supplied; multilingual name variants and special-purpose codes may need separate localization records.
 - [ ] SQLite requires PRAGMA foreign_keys=ON on application connections; FK ON DELETE/UPDATE actions default to NO ACTION.
-- [ ] Specify recurrence rules for pvl_expenses_recurring and date/amount update workflows.
+- [x] Use the UTC month and day in `pvl_expenses_recurring.date` for annual forecasts in the linked current account's currency.
 - [ ] Define any future automated planned-income status transitions.
 - [x] Both income tables have `date INTEGER NOT NULL`, storing Unix time.
 - [ ] Define whether `pvl_income.date` means received time or booking time, and whether `pvl_income_planned.date` means the expected deposit time or another scheduled event; confirm seconds vs milliseconds if application convention differs.

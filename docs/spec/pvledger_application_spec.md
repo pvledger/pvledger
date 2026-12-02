@@ -1,13 +1,13 @@
 # PVLedger — Web Application Specification
 
-**Document version:** v0.16\
-**Date:** 2026-11-30\
+**Document version:** v0.17\
+**Date:** 2026-12-02\
 **Product:** PVLedger  
 **Application release:** 0.1.3 (released 2026-11-30)\
 **Slogan:** “Manage your finances privately”\
 **Database reference:** SQLite schema v0.7.3. [Database specification](pvledger_database_spec.md)\
 **Target release:** v1 (SQLite-first)  
-**Scope of this revision:** Total change for the selected period in Cash flow estimates.
+**Scope of this revision:** Annual recurring expenses in Cash flow estimates and Projected balances.
 
 > **Reading guide:** **Required** means supplied by the project owner or established in the attached database specification. **Proposed** is a starting implementation choice that may be changed. **Later** means explicitly deferred or not yet specified. The database specification and its source SQL govern the *existing* schema; this document must not be read as permission to modify it silently.
 
@@ -179,7 +179,7 @@ PVLedger is offered under AGPL-3.0-only or a separate written commercial license
 | Administration | Users, roles, plugins, instance settings, database backup and restore | `pvl_users`, `pvl_user_roles`, `pvl_plugins`, `pvl_settings` |
 | Data import | Import wizard; upload file, select format, map fields/accounts, preview, validate, confirm and review results | File input → explicit mappings to existing tables; no new import table required |
 | Data export | Export wizard; choose dataset, format, filters, fields and download | Read-only extraction from authorized existing tables |
-| Reports | Category breakdowns, daily spending, cash flow estimates and balance history with date, account and currency filters and accessible tables | Actual and planned entries and recorded current/savings balance histories |
+| Reports | Category breakdowns, daily spending, cash flow estimates, projected balances and balance history with accessible tables and applicable filters | Actual and planned entries, recurring expenses and recorded current/savings balances |
 | System | Login, first-run setup, help/about, error pages | Application services |
 
 The About page retains the application name, slogan, and version. It displays `(c) 2026 Vadim Prishlyak`, the email address `pvadimr@pvadimr.com` as a `mailto:` link, the project website `https://pvledger.ru`, the source repository URL `https://forge.pvadimr.com/pvledger/pvledger` as an HTTPS link, and the license name GNU Affero General Public License v3.0 (AGPL-3.0-only) linked to the GNU license text. A separate email link requests commercial licensing terms. Each link requests a new browser tab or window. The browser or operating system handles the email link using the configured mail application. A System information section lists the server OS and Linux kernel release or Windows build number, CPU architecture, running SQLite library version and database schema version from `pvl_settings.db_version`.
@@ -203,7 +203,7 @@ The following meanings are **required by the database specification**:
 | `pvl_taxes.amount` | Tax amount for the record |
 | `pvl_expenses.amount` | Expense amount |
 | `pvl_expenses_planned.amount` | Expected/planned expense amount |
-| `pvl_expenses_recurring.amount` | Recurring-expense amount (without a modeled frequency yet) |
+| `pvl_expenses_recurring.amount` | Annual expense amount in the linked current account's currency |
 | `pvl_income.amount` | Signed amount credited to the linked current account when the actual income row is inserted |
 | `pvl_income_planned.amount` | Planned income amount for a linked current/checking account; not a received payment |
 
@@ -222,7 +222,7 @@ The entry, account update and any resulting history row commit together. Confirm
 
 Browser editors and filters use named dropdown choices and translate them to integer codes. New or changed non-null statuses must be one of these four codes. Planned expense status stays optional as defined by the schema. Existing unknown integers stay visible as legacy values and are preserved on unrelated edits. Status changes do not create records or post account movements.
 
-**Recurring expenses:** `pvl_expenses_recurring` has no recurrence interval/frequency field. v1 may provide manual CRUD for these records, but automatic recurring scheduling requires an approved schema extension or other explicitly specified rule store.
+**Recurring expenses.** Both forecasts use the UTC month and day of `pvl_expenses_recurring.date` to generate an expense at midnight on that date each year. The year and time of day in the stored timestamp are ignored. February 29 occurs only in leap years. An occurrence uses the linked current account's currency and the recorded signed amount. Rows require a valid date and a finite numeric amount to contribute. Occurrences affect reports only and leave stored balances and transaction records untouched.
 
 **Timestamps:** The `date` fields of both account-history tables **and both income tables** are `INTEGER NOT NULL`. Other pre-existing `date` and `billing_date` fields retain their original nullability. Browser forms use native calendar pickers for date fields, billing dates, and date range bounds. The browser converts new or changed dates to midnight UTC in Unix epoch seconds. Range starts use midnight UTC and inclusive range ends use 23:59:59 UTC. Edits preserve the stored timestamp when its calendar day is unchanged. The API and SQLite continue to use integer UTC seconds. A snapshot uses the server clock at the balance update, including when the transaction has a backdated event date.
 
@@ -312,8 +312,10 @@ Actual income follows the insert-time posting rule in §3.2. Planned income can 
 
 | Report | Suggested visualization | Source/accuracy rule |
 |---|---|---|
-| Cash flow estimates | Daily table per currency showing entry type, income, expenses and net cash flow, with **Total change** above the table | Default to all authorized current accounts and currencies. Allow one account, currency and inclusive date limits. Through today (UTC), use actual income and expenses. From tomorrow, use planned entries with status 0 and planned expenses with unset status. Use the account currency for income and the entry currency for expenses. Sum signed amounts, subtract expenses from income and omit entries missing a date or amount. For each currency, sum the daily net cash flows within the selected period to calculate **Total change**. |
-| Projected balances | Step chart, dated balance table, and **Total balance change** for each account and each currency total | Start at the recorded current and savings balances today (UTC). From tomorrow, add status 0 planned income and subtract planned expenses with status 0 or unset status in the account currency. Group dated changes by UTC day. Sum each series' daily changes through the selected date, inclusive, or across all upcoming plans when the date is blank. Show zero change for series with no qualifying plans. Allow currency and through-date filters. Include only accounts with a recorded balance. |
+| Cash flow estimates | Daily table per currency showing entry type, income, expenses and net cash flow, with **Total change** above the table | Default to all authorized current accounts and currencies. Allow one account, currency and inclusive date limits. Through today (UTC), use actual income and expenses. From tomorrow, use planned entries with status 0, planned expenses with unset status, and annual recurring expenses. Group recurring expenses with planned expenses. Use the account currency for income and recurring expenses, and the recorded currency for actual and planned expenses. Sum signed amounts, subtract expenses from income and omit entries missing a date or amount. For each currency, sum the daily net cash flows within the selected period to calculate **Total change**. |
+| Projected balances | Step chart, dated balance table, and **Total balance change** for each account and each currency total | Start at the recorded current and savings balances today (UTC). From tomorrow, add status 0 planned income and subtract planned expenses with status 0 or unset status in the account currency, along with annual recurring expenses. Group dated changes by UTC day. Sum each series' daily changes through the selected date, inclusive. Show zero change for series with no qualifying changes. Allow currency and through-date filters. Include only accounts with a recorded balance. |
+
+Both forecasts include annual occurrences from tomorrow (UTC), or from the selected start if it is later, through the selected end, inclusive. With no end, recurring expenses cover the first 12 months of that window, extended through the last qualifying dated plan if it falls later. All qualifying dated plans remain included when the end is blank.
 | Fund distribution | Signed horizontal bars and exact balances by currency | Compare recorded current and savings balances for visible accounts. Show negative values to the left of zero. Credit account amounts represent debt and are displayed in the credit account section. Allow a currency filter. |
 | Expense distribution by category | Pie chart with amounts and percentages, plus accessible table | `pvl_expenses` grouped by `pvl_expenses_categories`, respecting account/currency/date filtering |
 | Spending over time | Daily line chart with points and a Day (UTC) / Amount table per currency | Sum recorded amounts from actual `pvl_expenses` by UTC calendar day and expense currency. Apply account access and inclusive date filters to individual expenses before grouping. Preserve signed amounts and omit rows without a usable date or amount. Show only days with qualifying records, in chronological order. |
@@ -660,7 +662,7 @@ SQLite schema v0.7.3 contains 20 tables, 118 columns, 26 foreign keys, one expli
 - The v0.7.1 schema described by the reference has no `DROP TABLE` statements but uses non-idempotent fixed-ID reference inserts. Treat one-time seeding separately from repeatable schema detection.
 - `pvl_settings` must contain exactly one row **by application rule**; SQL itself does not enforce it.
 - `db_version` is a database schema version, **not** the document version or app binary version.
-- Recurrence frequency, role permissions, other integer flags, and detailed billing/interest conventions are not specified by the schema.
+- Role permissions, other integer flags, and detailed billing/interest conventions are not specified by the schema.
 
 ### 10.2 Repository and adapter design (proposed)
 
@@ -710,7 +712,7 @@ The browser UI should use a versioned, same-origin API prefix `/api/v1`. This is
 | Expenses | `/api/v1/expenses` | CRUD |
 | Expense categories | `/api/v1/expense-categories` | CRUD |
 | Planned expenses | `/api/v1/planned-expenses` | CRUD and validated status changes |
-| Recurring expenses | `/api/v1/recurring-expenses` | CRUD only pending recurrence model |
+| Recurring expenses | `/api/v1/recurring-expenses` | CRUD for annual expenses used in both forecasts |
 | Actual income | `/api/v1/income`, `/api/v1/income/{id}` | Account-scoped CRUD for actual income |
 | Planned income | `/api/v1/planned-income`, `/api/v1/planned-income/{id}` | Account-scoped CRUD for planned income |
 | Debts | `/api/v1/debts` | CRUD |
@@ -1053,7 +1055,6 @@ These are **not** settled by the attached database contract or the original appl
 2. **Password storage:** Keep the requested SHA-256 representation only for prototype compatibility, or approve migration to Argon2id before real deployment?
 3. **User isolation:** May users view one another's finances? How do `id_user`, roles and child records establish ownership?
 4. **`is_admin` vs. `id_role`:** Which field determines administrator privileges and how is conflicting data handled?
-5. **Recurring expenses:** What recurrence frequency, scheduling/processing rules and schema changes are required?
 6. **Planned-expense processing:** How does “Processed with changes” create/link a real expense, and what happens to account balances?
 7. **`REAL` money representation:** Preserve as-is in v1 or migrate to fixed precision; define rounding and currency minor units.
 8. **Interest/billing fields:** What unit (percentage vs fraction), accrual rule and exact meaning does `billing_date` have?
@@ -1112,6 +1113,7 @@ A first usable release is ready for review when all of the following are demonst
 - [ ] No unsafe cross-currency aggregation or unapproved automatic balance mutation is performed.
 - [ ] Cash flow estimates switch from actuals to plans at tomorrow’s UTC midnight, respect account ownership and currency, and show the sum of daily net cash flows per currency for the selected period.
 - [ ] Projected balances show the net change over the selected period for each account and currency total, including zero for a flat series.
+- [ ] Both forecasts include annual recurring expenses on the stored UTC month and day within the report window, including February 29 in leap years. The amounts use the account currency and contribute to the report totals without posting to the ledger.
 - [ ] Database downloads and both restore forms round-trip balances, history, settings and users. A failed restore preserves the live ledger.
 - [ ] Restore/upgrade tests preserve an existing database; errors are logged without secrets.
 - [ ] Required repository paths exist: `src/`, `src/headers/`, `templates/`, `js/`, `docs/`, `docs/doc/`, `docs/spec/`, root `README.md`, `Dockerfile` and `docker-compose.yaml`.
@@ -1161,3 +1163,4 @@ The schema and database specification are maintained in the repository. [SQLite 
 | v0.14 | 2026-11-26 | Released application 0.1.2. Specified the schema v0.7.3 startup migration, the single QFX export choice, projected balances and fund distribution. |
 | v0.15 | 2026-11-30 | Specified the first-run language and currency controls, the About project link, and total balance change over the projected period. |
 | v0.16 | 2026-11-30 | Released application 0.1.3. Specified total change for the selected period in Cash flow estimates. |
+| v0.17 | 2026-12-02 | Specified annual recurring expenses in Cash flow estimates and Projected balances. |
