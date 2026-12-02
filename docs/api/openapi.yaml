@@ -800,6 +800,7 @@ paths:
   /recurring-expenses:
     get:
       summary: List recurring expenses
+      description: Forecasts use the UTC month and day of each recorded date as its annual schedule and use the current account's currency.
       parameters:
         - $ref: '#/components/parameters/page'
         - $ref: '#/components/parameters/size'
@@ -1741,7 +1742,13 @@ paths:
   /reports/estimates:
     get:
       summary: Daily income, expenses and net cash flow by currency
-      description: Uses actual entries through today UTC and outstanding plans from tomorrow. Omit id_account for all authorized current accounts.
+      description: >-
+        Uses actual entries through today (UTC) and outstanding plans and recurring expenses from tomorrow.
+        Omit id_account for all authorized current accounts. Recurring expenses count as planned expenses in the
+        linked account's currency at UTC midnight on the stored month and day each year. February 29 applies
+        only in leap years. Occurrences start tomorrow or at the later from timestamp and run through to inclusive.
+        When to is omitted, the recurring window covers 12 months from its start, extended through the last
+        qualifying dated plan if it falls later.
       parameters:
         - $ref: '#/components/parameters/account'
         - *currencyFilter
@@ -1786,7 +1793,13 @@ paths:
   /reports/balance-projection:
     get:
       summary: Projected balances per account and per currency total
-      description: Starts at today's recorded balance. From tomorrow (UTC), applies outstanding planned income and same-currency planned expenses to each current account. Totals include savings balances. The account fields are null on total rows.
+      description: >-
+        Starts at today's recorded balance. From tomorrow (UTC), applies outstanding planned income,
+        same-currency planned expenses, and recurring expenses to each current account. Recurring expenses use
+        the account's currency and occur at UTC midnight on the stored month and day each year. February 29
+        applies only in leap years. When to is omitted, the recurring window covers 12 months from tomorrow,
+        extended through the last qualifying dated plan if it falls later. Totals include savings balances.
+        The account fields are null on total rows.
       parameters:
         - *currencyFilter
         - $ref: '#/components/parameters/to'
@@ -1811,7 +1824,7 @@ paths:
                         id_currency: {type: integer}
                         currency: {type: string}
                         day: {type: integer, format: int64, description: UTC midnight in Unix seconds}
-                        delta: {type: number, description: Net planned change for the day}
+                        delta: {type: number, description: Net projected change for the day}
                         amount: {type: number, description: Cumulative projected balance}
         '401': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }

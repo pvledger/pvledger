@@ -1,5 +1,6 @@
 """Run PVLedger over HTTP against disposable databases and migration fixtures."""
 
+import calendar
 import contextlib
 import csv
 import io
@@ -316,11 +317,22 @@ def data_workflows(client, account, savings, database):
                                                               "date": tomorrow, "status": status})
     client.request(api + "planned-income", 201, "POST", {**base, "id_account": other, "amount": 70,
                                                           "date": tomorrow, "status": 0})
+    recurring = api + "recurring-expenses"
+    payment = {**base, "id_category": category, "name": "Annual payment"}
+    balance_before = client.request(current)["amount"]
+    history_before = client.request(current + "/history")
+    stored_tomorrow = calendar.timegm((2000, *time.gmtime(tomorrow)[1:3], 17, 0, 0))
+    stored_today = calendar.timegm((2400, *time.gmtime(today)[1:3], 17, 0, 0))
+    for date, amount in ((stored_tomorrow, 8), (stored_today, 99), (None, 95), (stored_tomorrow, None)):
+        client.request(recurring, 201, "POST", {**payment, "date": date, "amount": amount})
+    assert client.request(current)["amount"] == balance_before
+    assert client.request(current + "/history") == history_before
+
     estimates = api + f"reports/estimates?from={today - 1}&to={tomorrow}"
     rows = client.request(estimates)["items"]
     assert [(r["id_currency"], r["day"], r["basis"], r["income"], r["expenses"], r["net"]) for r in rows] == [
         (1, today - 86400, "actual", 12, 3, 9), (1, today, "actual", 12, 3, 9),
-        (1, tomorrow, "planned", 40, 10, 30), (2, tomorrow, "planned", 70, 0, 70)]
+        (1, tomorrow, "planned", 40, 18, 22), (2, tomorrow, "planned", 70, 0, 70)]
     assert client.request(estimates + f"&id_account={account}")["items"] == rows[:3]
     assert client.request(estimates + "&id_currency=2")["items"] == rows[3:]
     assert 'data-route="reports/estimates"' in client.request("/reports/estimates")
@@ -335,16 +347,45 @@ def data_workflows(client, account, savings, database):
     checking = client.request(current)["amount"]
     foreign = client.request(api + f"accounts/current/{other}")["amount"]
     saving = client.request(api + f"accounts/savings/{savings}")["amount"]
-    rows = client.request(projection)["items"]
+    rows = client.request(projection + f"?to={later}")["items"]
     assert [(r["id_currency"], r["day"], r["delta"], r["amount"]) for r in rows if r["id_account"] is None] == [
-        (1, today, 0, checking), (1, tomorrow, 30, checking + 30), (1, later, -45, checking - 15),
+        (1, today, 0, checking), (1, tomorrow, 22, checking + 22), (1, later, -45, checking - 23),
         (2, today, 0, foreign + saving), (2, tomorrow, 70, foreign + saving + 70)]
     assert [(r["day"], r["amount"]) for r in rows
             if r["account_type"] == "current" and r["id_account"] == account] == [
-        (today, checking), (tomorrow, checking + 30), (later, checking - 15)]
+        (today, checking), (tomorrow, checking + 22), (later, checking - 23)]
     assert [(r["day"], r["amount"]) for r in rows if r["account_type"] == "savings"] == [(today, saving)]
     assert client.request(projection + f"?id_currency=1&to={tomorrow + 86399}")["items"] == [
         row for row in rows if row["id_currency"] == 1 and row["day"] <= tomorrow]
+
+    year = time.gmtime(tomorrow).tm_year
+    leap_year = next(candidate for candidate in range(year + 2, year + 10) if calendar.isleap(candidate))
+    following_leap = next(candidate for candidate in range(leap_year + 1, leap_year + 9) if calendar.isleap(candidate))
+    leap_day = calendar.timegm((leap_year, 2, 29, 0, 0, 0))
+    following_leap_day = calendar.timegm((following_leap, 2, 29, 0, 0, 0))
+    non_leap_march = calendar.timegm((leap_year + 1, 3, 1, 0, 0, 0))
+    client.request(recurring, 201, "POST", {**payment, "id_account": other, "amount": -6,
+                                           "date": calendar.timegm((2400, 2, 29, 23, 59, 59))})
+    foreign_estimates = api + f"reports/estimates?id_account={other}&id_currency=2"
+    foreign_projection = projection + "?id_currency=2"
+    rows = client.request(foreign_estimates + f"&from={leap_day}&to={following_leap_day}")["items"]
+    assert [(r["day"], r["basis"], r["expenses"], r["net"]) for r in rows] == [
+        (leap_day, "planned", -6, 6), (following_leap_day, "planned", -6, 6)]
+    assert client.request(foreign_estimates + f"&from={leap_day + 1}&to={non_leap_march}")["items"] == []
+    assert all(r["day"] < leap_day for r in client.request(foreign_estimates)["items"])
+    assert [r["day"] for r in client.request(foreign_estimates + f"&from={leap_day}")["items"]] == [leap_day]
+    assert all(r["day"] < leap_day for r in client.request(foreign_projection)["items"])
+    client.request(api + "planned-income", 201, "POST", {**base, "id_account": other, "amount": 15,
+                                                          "date": non_leap_march, "status": 0})
+    rows = client.request(foreign_estimates)["items"]
+    assert [(r["day"], r["net"]) for r in rows if r["day"] >= leap_day] == [(leap_day, 6), (non_leap_march, 15)]
+    rows = client.request(foreign_projection)["items"]
+    for account_id in (None, other):
+        points = [r for r in rows if r["id_account"] == account_id]
+        balance = [r["amount"] for r in points if r["day"] < leap_day][-1]
+        assert [(r["day"], r["delta"], r["amount"]) for r in points if r["day"] >= leap_day] == [
+            (leap_day, 6, balance + 6), (non_leap_march, 15, balance + 21)]
+
     client.request(projection + "?id_account=1", 422)
     client.request(distribution + "?to=0", 422)
     client.request(current, 200, "PATCH", {"amount": -5})

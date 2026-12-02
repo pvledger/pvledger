@@ -153,7 +153,7 @@ day: Day (UTC)
 balance_timeline: Balance history
 balance_projection: Projected balances
 fund_distribution: Fund distribution
-projection_hint: Starts with today's recorded current and savings balances. Outstanding plans from tomorrow (UTC) change current balances. Expand an account to see its chart.
+projection_hint: Starts with today's recorded current and savings balances. Outstanding plans and annual recurring expenses from tomorrow (UTC) change current balances. Expand an account to see its chart.
 distribution_hint: Recorded current and savings balances by currency. Negative balances appear to the left of zero.
 total_balance: Total balance
 total_balance_change: Total balance change
@@ -222,7 +222,7 @@ share: Share
 pie_unavailable: A pie chart requires nonnegative category totals and a positive total.
 commercial_license: Request a commercial license for proprietary modifications
 estimates: Cash flow estimates
-estimates_hint: Through today (UTC), totals use actual entries. From tomorrow, they use outstanding planned entries.
+estimates_hint: Through today (UTC), totals use actual entries. From tomorrow, they include outstanding plans and annual recurring expenses.
 estimate_income: Income
 estimate_expenses: Expenses
 net: Net cash flow
