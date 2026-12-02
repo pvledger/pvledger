@@ -1,5 +1,11 @@
 # PVLedger changelog
 
+## 0.1.4 — Released 2026-12-02
+
+- Added the **Loan calculator** plugin for fixed-rate monthly payments, total interest and payment schedules.
+- Added the **Weekly cash flow estimates** dashboard plugin for daily estimates from today through Sunday (UTC).
+- Included annual recurring expenses in **Cash flow estimates** and **Projected balances**.
+
 ## 0.1.3 — Released 2026-11-30
 
 - Added **Total change** per currency for the selected period in **Reports → Cash flow estimates**.

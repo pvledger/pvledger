@@ -1,6 +1,15 @@
 Project progress
 ================
 
+Version 0.1.4 (released 2 December 2026)
+--------------------------------------------------
+
+* Loan calculator plugin for fixed-rate monthly payments, total interest and
+  payment schedules.
+* Weekly cash flow estimates dashboard plugin covering today through Sunday
+  (UTC).
+* Annual recurring expenses in Cash flow estimates and Projected balances.
+
 Version 0.1.3 (released 30 November 2026)
 --------------------------------------------------
 

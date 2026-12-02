@@ -1,13 +1,13 @@
 # PVLedger — Web Application Specification
 
-**Document version:** v0.18\
+**Document version:** v0.19\
 **Date:** 2026-12-02\
 **Product:** PVLedger  
-**Application release:** 0.1.3 (released 2026-11-30)\
+**Application release:** 0.1.4 (released 2026-12-02)\
 **Slogan:** “Manage your finances privately”\
 **Database reference:** SQLite schema v0.7.3. [Database specification](pvledger_database_spec.md)\
 **Target release:** v1 (SQLite-first)  
-**Scope of this revision:** Bundled Loan calculator and Weekly cash flow estimates plugins.
+**Scope of this revision:** Application release 0.1.4.
 
 > **Reading guide:** **Required** means supplied by the project owner or established in the attached database specification. **Proposed** is a starting implementation choice that may be changed. **Later** means explicitly deferred or not yet specified. The database specification and its source SQL govern the *existing* schema; this document must not be read as permission to modify it silently.
 
@@ -1168,3 +1168,4 @@ The schema and database specification are maintained in the repository. [SQLite 
 | v0.16 | 2026-11-30 | Released application 0.1.3. Specified total change for the selected period in Cash flow estimates. |
 | v0.17 | 2026-12-02 | Specified annual recurring expenses in Cash flow estimates and Projected balances. |
 | v0.18 | 2026-12-02 | Specified the bundled Loan calculator and Weekly cash flow estimates plugins and the manifest v2 contract. |
+| v0.19 | 2026-12-02 | Released application 0.1.4 with bundled plugins and annual recurring expenses in forecasts. |
