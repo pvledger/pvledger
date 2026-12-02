@@ -35,6 +35,20 @@ administration: Verwaltung
 users: Benutzer
 roles: Rollen
 plugins: Erweiterungen
+loan_calculator: Kreditrechner
+loan_amount: Kreditbetrag
+loan_term: Laufzeit (Monate)
+loan_annual_interest: Jährlicher Zinssatz (%)
+calculate: Berechnen
+loan_minimum_payment: Monatliche Mindestrate
+loan_overpayment: Zinskosten insgesamt
+loan_schedule: Tilgungsplan
+loan_month: Monat
+loan_payment: Rate
+loan_principal: Tilgung
+loan_interest: Zinsen
+loan_balance: Restschuld
+weekly_estimates: Wöchentliche Cashflow-Prognose
 about: Über PVLedger
 system_info: Systeminformationen
 operating_system: Betriebssystem

@@ -35,6 +35,20 @@ administration: Администрирование
 users: Пользователи
 roles: Роли
 plugins: Расширения
+loan_calculator: Кредитный калькулятор
+loan_amount: Сумма кредита
+loan_term: Срок кредита (месяцы)
+loan_annual_interest: Годовая процентная ставка (%)
+calculate: Рассчитать
+loan_minimum_payment: Минимальный ежемесячный платёж
+loan_overpayment: Сумма переплаты
+loan_schedule: График платежей
+loan_month: Месяц
+loan_payment: Платёж
+loan_principal: Погашение основного долга
+loan_interest: Проценты
+loan_balance: Остаток долга
+weekly_estimates: Прогноз денежных потоков на неделю
 about: О приложении
 system_info: Сведения о системе
 operating_system: Операционная система

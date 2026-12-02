@@ -263,6 +263,11 @@ document.addEventListener("DOMContentLoaded", async () => {
       request("i18n/" + locale.replace("-", "_")), request("auth/me")
     ]);
     labels = translations;
+    if (route === "plugins/loan_calculator") {
+      const {loanCalculator} = await import("/assets/js/loan-calculator.js");
+      loanCalculator({root, node, tr, table, route, locale});
+      return;
+    }
     if (route.startsWith("data/") || route.startsWith("reports/")) {
       const {workflow} = await import("/assets/js/workflows.js");
       await workflow({root, route, node, tr, table, lookup, options, format, request, locale,
@@ -282,6 +287,16 @@ document.addEventListener("DOMContentLoaded", async () => {
         cards.append(section);
       }
       root.append(cards);
+      if (output.weekly_estimates) {
+        const {from, to, items} = output.weekly_estimates;
+        const section = node("section");
+        const rows = items.map(row => ({...row, basis: tr(row.basis),
+          estimate_income: row.income, estimate_expenses: row.expenses}));
+        section.append(node("h2", tr("weekly_estimates")),
+          node("p", dayFormat.formatRange(new Date(from * 1000), new Date(to * 1000)) + " (UTC)"),
+          table(rows, ["day", "currency", "basis", "estimate_income", "estimate_expenses", "net"], route));
+        root.append(section);
+      }
       return;
     }
     if (route === "plugins") {

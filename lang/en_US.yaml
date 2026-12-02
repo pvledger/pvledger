@@ -30,6 +30,20 @@ administration: Administration
 users: Users
 roles: Roles
 plugins: Plugins
+loan_calculator: Loan calculator
+loan_amount: Loan amount
+loan_term: Loan term (months)
+loan_annual_interest: Annual interest rate (%)
+calculate: Calculate
+loan_minimum_payment: Minimum monthly payment
+loan_overpayment: Overpayment amount
+loan_schedule: Payment schedule
+loan_month: Month
+loan_payment: Payment
+loan_principal: Principal
+loan_interest: Interest
+loan_balance: Remaining balance
+weekly_estimates: Weekly cash flow estimates
 about: About
 system_info: System information
 operating_system: Operating system

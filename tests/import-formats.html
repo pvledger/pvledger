@@ -4,6 +4,7 @@
 <script type="module">
 import {mapRows, parseFile} from "../js/import-file.js";
 import {workflow} from "../js/workflows.js";
+import {loanCalculator} from "../js/loan-calculator.js";
 const output = document.querySelector("output");
 try {
   const equal = (actual, expected) => {
@@ -133,6 +134,32 @@ try {
   await workflow({...context, route: "reports/fund-distribution", request: async () => ({items: balances})});
   equal(root.querySelectorAll("canvas.balance-bar").length, 2);
   equal(root.querySelector("tbody tr").cells[2].textContent, "-10");
+  root.replaceChildren();
+  loanCalculator({...context, route: "plugins/loan_calculator"});
+  const form = root.querySelector("form");
+  const results = root.querySelector("section");
+  const summary = () => Array.from(root.querySelectorAll("dd"), item => item.textContent).join("|");
+  const cells = selector => Array.from(root.querySelector(selector).cells, cell => cell.textContent).join("|");
+  const setLoan = (amount, term, rate) => {
+    form.elements.loan_amount.value = amount;
+    form.elements.loan_term.value = term;
+    form.elements.loan_annual_interest.value = rate;
+    form.querySelector("button").click();
+  };
+  equal(form.querySelectorAll("button").length, 1);
+  setLoan(100, 0, 0);
+  equal(results.hidden, true);
+  setLoan(1200, 12, 12);
+  equal(results.hidden, false);
+  equal(summary(), "106.62|79.42");
+  equal(root.querySelectorAll("tbody tr").length, 12);
+  equal(cells("tbody tr:first-child"), "1|106.62|94.62|12.00|1,105.38");
+  equal(cells("tbody tr:last-child"), "12|106.60|105.54|1.06|0.00");
+  setLoan(100, 3, 0);
+  equal(summary(), "33.34|0.00");
+  equal(cells("tbody tr:last-child"), "3|33.32|33.32|0.00|0.00");
+  setLoan(1, 1, 6);
+  equal(summary(), "1.01|0.01");
   output.textContent = "passed";
 } catch (err) { output.textContent = err.stack; }
 await fetch("/result", {method:"POST", body:output.textContent});

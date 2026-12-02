@@ -35,6 +35,20 @@ administration: Әкімшілендіру
 users: Пайдаланушылар
 roles: Рөлдер
 plugins: Кеңейтімдер
+loan_calculator: Несие калькуляторы
+loan_amount: Несие сомасы
+loan_term: Несие мерзімі (ай)
+loan_annual_interest: Жылдық пайыздық мөлшерлеме (%)
+calculate: Есептеу
+loan_minimum_payment: Ең төменгі айлық төлем
+loan_overpayment: Артық төлем сомасы
+loan_schedule: Төлем кестесі
+loan_month: Ай
+loan_payment: Төлем
+loan_principal: Негізгі қарыз
+loan_interest: Пайыз
+loan_balance: Қалған қарыз
+weekly_estimates: Апталық ақша ағынының болжамы
 about: PVLedger туралы
 system_info: Жүйе туралы ақпарат
 operating_system: Операциялық жүйе

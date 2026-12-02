@@ -1,13 +1,13 @@
 # PVLedger — Web Application Specification
 
-**Document version:** v0.17\
+**Document version:** v0.18\
 **Date:** 2026-12-02\
 **Product:** PVLedger  
 **Application release:** 0.1.3 (released 2026-11-30)\
 **Slogan:** “Manage your finances privately”\
 **Database reference:** SQLite schema v0.7.3. [Database specification](pvledger_database_spec.md)\
 **Target release:** v1 (SQLite-first)  
-**Scope of this revision:** Annual recurring expenses in Cash flow estimates and Projected balances.
+**Scope of this revision:** Bundled Loan calculator and Weekly cash flow estimates plugins.
 
 > **Reading guide:** **Required** means supplied by the project owner or established in the attached database specification. **Proposed** is a starting implementation choice that may be changed. **Later** means explicitly deferred or not yet specified. The database specification and its source SQL govern the *existing* schema; this document must not be read as permission to modify it silently.
 
@@ -165,6 +165,8 @@ PVLedger is offered under AGPL-3.0-only or a separate written commercial license
 | APP-068 | Edit `config.yaml` from the helper with OK, Cancel and Apply. Validate changes before saving. | Required by owner, v0.13 | Must |
 | APP-069 | Build Windows x64 with Visual Studio or Linux-hosted MinGW-w64 and package both executables and required resources using NSIS. | Required by owner, v0.13 | Must |
 | APP-070 | Install by default to `C:\pvledger`, create Start menu entries and support uninstall. Standard users can run the installed application. | Required by owner, v0.13 | Must |
+| APP-071 | Provide an optional loan calculator with loan amount, term, interest, minimum monthly payment, overpayment and a payment schedule. | Required by owner, v0.18 | Must |
+| APP-072 | Add cash flow estimates through the end of the week to the dashboard when `weekly_estimates` is enabled. | Required by owner, v0.18 | Must |
 
 ### 3.1 Main UI pages and modules
 
@@ -753,25 +755,24 @@ The browser UI should use a versioned, same-origin API prefix `/api/v1`. This is
 - Prevent incompatible or invalid plugins from loading and surface errors without crashing the host where practical.
 - Let plugins contribute UI menu items and translations when supported by the extension API.
 
-### 12.2 Proposed v1 contract
+### 12.2 Manifest contract
 
 ```yaml
-# plugins/sample-plugin/plugin.yaml — example only
-id: "example.sample"
-name: "Sample plugin"
-version: "0.1.0"
+id: example.sample
+name: Sample plugin
 api_version: 1
-entrypoint: "sample_plugin.so"   # platform-dependent
-locales: "lang/"
-menu:
-  - key: "sample.overview"
-    label_key: "plugins.sample.menu.overview"
-    route: "/plugins/example.sample/overview"
+menu_label: Sample plugin
+text: This page is provided by a local PVLedger plugin manifest.
 ```
 
-**Recommended boundary:** Use a versioned C-compatible ABI (or another deliberately stable interface) rather than passing unstable C++ objects across arbitrary plugin/shared-library boundaries. V1 extension points can include route registration, menu contribution, locale packs and plugin start/stop callbacks. Define unload/reload semantics; if safe unloading is not feasible, state that enable/disable takes effect after restart.
+Each plugin supplies `plugin.yaml` in a directory under `paths.plugins`. The application discovers manifests on startup and registers new plugins with `enabled=0`. Administrators can set `enabled=1` or return it to `0` without restarting. Available, enabled plugins are accessible to all authenticated roles, subject to the usual permissions on any ledger data they use.
 
-**Security:** Native plugins execute code with the application's privileges. Treat plugins as trusted local software, not sandboxed modules. Do not download or execute remote plugins automatically. Validate manifest paths, require administrative installation, and avoid plugin access to credential/configuration internals by default. `pvl_plugins.enabled` is an application-defined integer; propose `0=disabled`, `1=enabled` pending approval.
+Manifest API v1 registers a menu entry and a page at `/plugins/{id}`. The application escapes the label and the supplied text. Manifest API v2 activates a compiled-in contribution selected by its manifest `id`. A v2 manifest supplies `id`, `name`, and `api_version: 2`. The supported IDs are `loan_calculator` and `weekly_estimates`. Plugin manifests must resolve inside the configured directory. The host ignores invalid manifests, duplicate IDs, unsupported versions and manifests with an `entrypoint`.
+
+### 12.3 Bundled plugins
+
+- **Loan calculator** adds a Plugins menu entry and a page with loan amount (0.01–1,000,000,000), term (1–600 whole months), annual interest (0–1,000%, up to four decimal places) and one **Calculate** button. The browser computes a fixed-rate, monthly amortization in the units entered. Each month's interest is the remaining principal times the annual percentage rate divided by 1200, rounded half up to two decimal places. The minimum monthly payment is the smallest amount in whole cents that repays the loan within the term. The final payment is capped at the remaining principal plus interest. Results show that minimum, total interest as overpayment, and the payment, principal, interest and remaining balance for every month through payoff. The calculation uses the three entered terms and keeps the values in the browser.
+- **Weekly cash flow estimates** adds a dashboard section from today at 00:00:00 UTC through Sunday at 23:59:59 UTC, inclusive. It uses the Cash flow estimates report across all authorized current accounts and currencies, with today's actuals and tomorrow onward's outstanding plans and annual recurring expenses. The section shows the date range and daily income, expenses and net cash flow by currency. On Sundays it shows only that day's actuals. Empty results stay visible as an empty section with the date range. The dashboard API includes `weekly_estimates` with `from`, `to`, and `items` only while the plugin is available and enabled.
 
 ---
 
@@ -1110,6 +1111,8 @@ A first usable release is ready for review when all of the following are demonst
 - [ ] New actual expenses debit the current account and actual income credits it. Every resulting balance change produces one timestamped snapshot. Direct current and savings balance changes follow the same rule.
 - [ ] Fresh startup does not repeat fixed-ID seed inserts; upgrades from v0.5, v0.6, v0.6.1 and v0.7 preserve existing data, including legacy v0.6 null history links and populated v0.7 income rows that need date backfill before a v0.7.1 migration.
 - [ ] Plugin discovery, registration and controlled enable/disable work with at least one sample plugin.
+- [ ] Loan calculator results reconcile to principal and total interest, including at zero interest and when the last payment is smaller than the regular payment.
+- [ ] Weekly estimates appear only when enabled, use the report's account permissions, include the last second of Sunday and exclude the following Monday.
 - [ ] No unsafe cross-currency aggregation or unapproved automatic balance mutation is performed.
 - [ ] Cash flow estimates switch from actuals to plans at tomorrow’s UTC midnight, respect account ownership and currency, and show the sum of daily net cash flows per currency for the selected period.
 - [ ] Projected balances show the net change over the selected period for each account and currency total, including zero for a flat series.
@@ -1164,3 +1167,4 @@ The schema and database specification are maintained in the repository. [SQLite 
 | v0.15 | 2026-11-30 | Specified the first-run language and currency controls, the About project link, and total balance change over the projected period. |
 | v0.16 | 2026-11-30 | Released application 0.1.3. Specified total change for the selected period in Cash flow estimates. |
 | v0.17 | 2026-12-02 | Specified annual recurring expenses in Cash flow estimates and Projected balances. |
+| v0.18 | 2026-12-02 | Specified the bundled Loan calculator and Weekly cash flow estimates plugins and the manifest v2 contract. |

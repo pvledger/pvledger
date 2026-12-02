@@ -1429,12 +1429,31 @@ paths:
   /dashboard:
     get:
       summary: Read currency-grouped balances and latest expenses
+      description: Includes weekly cash flow estimates when the weekly_estimates plugin is available and enabled.
       responses:
         '200':
           description: Success
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Object' }
+              schema:
+                type: object
+                required: [current_accounts, savings_accounts, credit_accounts, debts, recent_expenses]
+                properties:
+                  current_accounts: { $ref: '#/components/schemas/Array' }
+                  savings_accounts: { $ref: '#/components/schemas/Array' }
+                  credit_accounts: { $ref: '#/components/schemas/Array' }
+                  debts: { $ref: '#/components/schemas/Array' }
+                  recent_expenses: { $ref: '#/components/schemas/Array' }
+                  weekly_estimates:
+                    type: object
+                    description: Cash flow across all authorized current accounts from today through Sunday in UTC.
+                    required: [from, to, items]
+                    properties:
+                      from: {type: integer, format: int64, description: Inclusive start at today's UTC midnight}
+                      to: {type: integer, format: int64, description: Inclusive end at 23:59:59 UTC on Sunday}
+                      items:
+                        type: array
+                        items: { $ref: '#/components/schemas/CashFlowEstimate' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
@@ -1765,17 +1784,7 @@ paths:
                 properties:
                   items:
                     type: array
-                    items:
-                      type: object
-                      required: [day, id_currency, currency, basis, income, expenses, net]
-                      properties:
-                        day: {type: integer, format: int64}
-                        id_currency: {type: integer}
-                        currency: {type: string}
-                        basis: {type: string, enum: [actual, planned]}
-                        income: {type: number}
-                        expenses: {type: number}
-                        net: {type: number}
+                    items: { $ref: '#/components/schemas/CashFlowEstimate' }
         '401': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
   /reports/balances:
@@ -1975,6 +1984,17 @@ components:
     Array:
       type: array
       items: { $ref: '#/components/schemas/Object' }
+    CashFlowEstimate:
+      type: object
+      required: [day, id_currency, currency, basis, income, expenses, net]
+      properties:
+        day: {type: integer, format: int64, description: UTC midnight in Unix seconds}
+        id_currency: {type: integer}
+        currency: {type: string}
+        basis: {type: string, enum: [actual, planned]}
+        income: {type: number}
+        expenses: {type: number}
+        net: {type: number}
     IncomeFields:
       type: object
       additionalProperties: false

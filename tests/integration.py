@@ -337,6 +337,24 @@ def data_workflows(client, account, savings, database):
     assert client.request(estimates + "&id_currency=2")["items"] == rows[3:]
     assert 'data-route="reports/estimates"' in client.request("/reports/estimates")
 
+    weekday = time.gmtime(today).tm_wday
+    sunday_end = today + (7 - weekday) * 86400 - 1
+    planned = {**base, "status": 0}
+    dates = (sunday_end, sunday_end + 1) if weekday != 6 else (sunday_end + 1,)
+    boundaries = [client.request(api + "planned-income", 201, "POST",
+                                 {**planned, "date": date, "amount": 1000})["id"] for date in dates]
+    weekly = client.request(api + "dashboard")["weekly_estimates"]
+    assert (weekly["from"], weekly["to"]) == (today, sunday_end)
+    assert weekly["items"] == client.request(api + f"reports/estimates?from={today}&to={sunday_end}")["items"]
+    assert rows[1] in weekly["items"]
+    if weekday != 6:
+        assert any(row["day"] == tomorrow and row["expenses"] == 18 for row in weekly["items"])
+        assert sum(row["income"] for row in weekly["items"]) == 1122
+    else:
+        assert weekly["items"] == [rows[1]]
+    for plan in boundaries:
+        client.request(api + f"planned-income/{plan}", 204, "DELETE")
+
     projection = api + "reports/balance-projection"
     distribution = api + "reports/fund-distribution"
     later = tomorrow + 3 * 86400
@@ -506,7 +524,8 @@ def exercise(directory):
         assert len(menu) > 10 and {"href": "/reports/spending", "label": "Spending over time", "group": "Reports"} in menu
         assert 'data-route="reports/spending"' in client.request("/reports/spending")
         assert client.request(api + "i18n/de_DE")["dashboard"] == "Übersicht"
-        assert client.request(api + "dashboard")["current_accounts"] == []
+        dashboard = client.request(api + "dashboard")
+        assert dashboard["current_accounts"] == [] and "weekly_estimates" not in dashboard
         assert "password" not in client.request(api + "users/1")
         client.request(api + "banks", 403, "POST", {"name": "Blocked", "id_countries": 1}, csrf="")
         client.request(api + "banks", 409, "POST", {"name": "Bad reference", "id_countries": 99999})
@@ -538,6 +557,18 @@ def exercise(directory):
         assert "local PVLedger plugin" in client.request("/plugins/example.sample")
         client.request(api + f"plugins/{sample['id']}/disable", method="POST")
         client.request("/plugins/example.sample", 404)
+        loan = next(plugin for plugin in plugins if plugin["path"] == "loan_calculator")
+        weekly = next(plugin for plugin in plugins if plugin["path"] == "weekly_estimates")
+        assert all(plugin["available"] and plugin["enabled"] == 0 for plugin in (loan, weekly))
+        client.request("/plugins/loan_calculator", 404)
+        client.request(api + f"plugins/{loan['id']}/enable", method="POST")
+        client.request(api + f"plugins/{weekly['id']}/enable", method="POST")
+        menu = client.request(api + "ui/menu")
+        assert {"href": "/plugins/loan_calculator", "label": "Loan calculator", "group": "Plugins"} in menu
+        assert all(item["href"] != "/plugins/weekly_estimates" for item in menu)
+        assert 'data-route="plugins/loan_calculator"' in client.request("/plugins/loan_calculator")
+        assert "export function loanCalculator" in client.request("/assets/js/loan-calculator.js")
+        client.request("/plugins/weekly_estimates", 404)
         with sqlite3.connect(database) as db:
             db.execute("PRAGMA foreign_keys=ON")
             verify_schema(db)
@@ -611,6 +642,9 @@ def exercise(directory):
         client.request(api + "auth/logout", method="POST")
         client.request(api + "auth/me", 401)
         client.login("viewer")
+        client.request(api + f"plugins/{weekly['id']}/disable", 403, "POST")
+        assert 'data-route="plugins/loan_calculator"' in client.request("/plugins/loan_calculator")
+        assert client.request(api + "dashboard")["weekly_estimates"]["items"] == []
         assert client.request(api + "lookups/accounts/current") == []
         assert client.request(api + "lookups/users") == [{"id": 3, "label": "viewer"}]
         assert client.request(api + "reports/balances")["items"] == []
@@ -663,6 +697,13 @@ def exercise(directory):
         assert client.request(owned + "/history")["total"] == 2
         both = client.request(api + "reports/estimates?from=0&to=3600&id_currency=1")["items"]
         assert len(both) == 1 and both[0]["income"] == 30 and both[0]["expenses"] == 0
+        assert "weekly_estimates" in client.request(api + "dashboard")
+        assert "Loan calculator" in client.request("/plugins/loan_calculator")
+        client.request(api + f"plugins/{weekly['id']}/disable", method="POST")
+        client.request(api + f"plugins/{loan['id']}/disable", method="POST")
+        assert "weekly_estimates" not in client.request(api + "dashboard")
+        assert all(item["href"] != "/plugins/loan_calculator" for item in client.request(api + "ui/menu"))
+        client.request("/plugins/loan_calculator", 404)
         with sqlite3.connect(database) as db:
             verify_schema(db)
         backup_workflows(client, directory)

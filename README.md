@@ -82,7 +82,7 @@ Administrators can access all records and manage users and instance settings. Re
 
 ## Extensions and specifications
 
-A manifest-based plugin can contribute a namespaced page and a menu link. Copy the sample manifest into its own directory under `paths.plugins`, give it a distinct ID, and restart PVLedger. Use **Administration → Plugins** to enable or disable it immediately. The manifest API v1 accepts `id`, `name`, `api_version`, `menu_label`, and `text`. The page renders the supplied text as plain text. [Sample plugin manifest](src/plugins/sample/plugin.yaml)
+Use **Administration → Plugins** to enable the **Loan calculator** page or add **Weekly cash flow estimates** to the dashboard. You can also install a manifest-based plain-text page under `paths.plugins`. [Bundled plugins and manifest guide](src/plugins/README.md)
 
 The JSON API is available under `/api/v1`. [API contract](docs/api/README.md) · [OpenAPI definition](docs/api/openapi.yaml)
 

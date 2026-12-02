@@ -24,6 +24,10 @@ Requests can return an error object of the form `{"error":{"code":"constraint","
 - Both forecasts count recurring expenses at midnight UTC on the stored month and day each year, including February 29 in leap years. Occurrences are included from tomorrow or the later `from` timestamp, through `to` inclusive. With no `to`, the recurring window covers 12 months from its start, extended through the last qualifying dated plan if it falls later. Both forecasts include all qualifying dated plans when `to` is absent.
 - `GET /reports/fund-distribution` accepts `id_currency` and returns visible current and savings accounts with recorded balances. Each item has `account_type` (`current` or `savings`), `id_account`, `account`, `id_currency`, `currency` and the signed `amount`. Results are ordered by currency ID and descending balance.
 
+## Plugins
+
+Administrators can list, enable and disable available plugins using `/plugins`. When `weekly_estimates` is enabled and available, `GET /dashboard` includes a `weekly_estimates` object with inclusive `from` and `to` UTC epoch seconds and `items` in the same format as `/reports/estimates`. It covers today through Sunday and follows the same account permissions and actual/planned rules as the report. The Loan calculator runs in the browser.
+
 ## Database backup and recovery
 
 Administrators can download an online SQLite snapshot with `GET /settings/backup`. Restore it with `POST /settings/restore` using the session CSRF header. Send the raw file with a fixed Content-Length and Content-Type `application/octet-stream` or `application/vnd.sqlite3`. The transfer limit for a snapshot is 64 MiB.

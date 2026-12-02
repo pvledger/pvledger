@@ -93,7 +93,8 @@ class Application {
     std::map<std::string, Params> locales;
     std::map<std::string, std::string> localeNames;
     std::map<std::string, fs::path> themes;
-    struct Plugin { std::string id, name, label, content; };
+    enum class PluginKind { TextPage, LoanCalculator, WeeklyEstimates };
+    struct Plugin { PluginKind kind; std::string name, label, content; };
     std::map<std::string, Plugin> plugins;
     std::string layout, setupForm, loginForm, setupToken;
     Clock::time_point loginWindow = Clock::now();

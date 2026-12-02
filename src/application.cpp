@@ -33,6 +33,8 @@ const std::vector<Resource> resources = {
 namespace {
 constexpr const char* apiPrefix = "/api/v1";
 constexpr const char* htmlType = "text/html; charset=utf-8";
+constexpr const char* loanCalculatorId = "loan_calculator";
+constexpr const char* weeklyEstimatesId = "weekly_estimates";
 constexpr std::pair<const char*, const char*> reportPages[] = {
     {"/reports/expense-categories", "expense_breakdown"},
     {"/reports/spending", "spending_timeline"},
@@ -401,17 +403,26 @@ void Application::registerPlugins(Repository& db) {
 void Application::discoverPlugins() {
     for (const auto& entry : fs::directory_iterator(config.plugins)) {
         const auto manifest = entry.path() / "plugin.yaml";
-        if (!contained(config.plugins, manifest)) continue;
         try {
+            if (!contained(config.plugins, manifest)) continue;
             const auto yaml = YAML::Load(readFile(manifest));
             const auto id = yaml["id"].as<std::string>();
             const auto name = yaml["name"].as<std::string>();
-            const auto label = yaml["menu_label"].as<std::string>();
-            const auto content = yaml["text"].as<std::string>();
-            if (!identifier(id) || name.empty() || label.empty() || content.empty() ||
-                yaml["api_version"].as<int>() != 1 || yaml["entrypoint"] || plugins.count(id))
+            const auto version = yaml["api_version"].as<int>();
+            if (!identifier(id) || name.empty() || yaml["entrypoint"] || plugins.count(id))
                 throw std::runtime_error("Invalid plugin manifest");
-            plugins.emplace(id, Plugin{id, name, label, content});
+            if (version == 1) {
+                const auto label = yaml["menu_label"].as<std::string>();
+                const auto content = yaml["text"].as<std::string>();
+                if (label.empty() || content.empty()) throw std::runtime_error("Invalid plugin page");
+                plugins.emplace(id, Plugin{PluginKind::TextPage, name, label, content});
+            } else if (version == 2 && id == loanCalculatorId) {
+                plugins.emplace(id, Plugin{PluginKind::LoanCalculator, name, id, {}});
+            } else if (version == 2 && id == weeklyEstimatesId) {
+                plugins.emplace(id, Plugin{PluginKind::WeeklyEstimates, name, id, {}});
+            } else {
+                throw std::runtime_error("Unsupported plugin version or ID");
+            }
         } catch (const std::exception&) {
             std::cerr << "Ignoring an invalid or incompatible plugin manifest\n";
         }
@@ -482,7 +493,8 @@ Response Application::dispatch(const Request& request) {
         return "pvl_session=" + value + "; Path=/; HttpOnly; SameSite=Strict" +
                (config.secureCookie ? "; Secure" : "") + (value.empty() ? "; Max-Age=0" : "");
     };
-    if (get && (path == "/assets/js/menu.js" || path == "/assets/js/app.js" || path == "/assets/js/workflows.js" || path == "/assets/js/import-file.js"))
+    if (get && (path == "/assets/js/menu.js" || path == "/assets/js/app.js" || path == "/assets/js/workflows.js" ||
+                path == "/assets/js/import-file.js" || path == "/assets/js/loan-calculator.js"))
         return {200, "text/javascript; charset=utf-8", readFile(config.assets / path.substr(8))};
     if (get && path == "/assets/theme.css") {
         auto selected = settings["theme"].asString();
@@ -688,14 +700,22 @@ Response Application::dispatch(const Request& request) {
         for (const auto& [key, text] : selected->second) result[key] = text;
         return data(result);
     }
-    const auto installed = [&](bool enabledOnly) {
+    const auto enabledPlugin = [&](const std::string& id) -> const Plugin* {
+        const auto found = plugins.find(id);
+        if (found == plugins.end() || store->query("SELECT id FROM pvl_plugins WHERE path=? AND enabled=1", {id}).empty())
+            return nullptr;
+        return &found->second;
+    };
+    const auto installed = [&] {
         Value result(Json::arrayValue);
         for (const auto& row : store->query("SELECT id,name,path,enabled FROM pvl_plugins ORDER BY id")) {
             const auto found = plugins.find(row["path"].asString());
-            if (enabledOnly && (found == plugins.end() || row["enabled"].asInt() != 1)) continue;
             auto plugin = row;
             plugin["available"] = found != plugins.end();
-            if (found != plugins.end()) plugin["label"] = found->second.label;
+            if (found != plugins.end()) {
+                const auto& entry = found->second;
+                plugin["label"] = entry.kind == PluginKind::TextPage ? entry.label : tr(entry.label);
+            }
             result.append(plugin);
         }
         return result;
@@ -728,8 +748,12 @@ Response Application::dispatch(const Request& request) {
             add("/settings", tr("settings"), tr("administration"));
             add("/plugins", tr("plugins"), tr("administration"));
         }
-        for (const auto& plugin : installed(true))
-            add("/plugins/" + plugin["path"].asString(), plugin["label"].asString(), tr("plugins"));
+        for (const auto& plugin : installed()) {
+            const auto id = plugin["path"].asString();
+            if (plugin["available"].asBool() && plugin["enabled"].asInt() == 1 &&
+                plugins.at(id).kind != PluginKind::WeeklyEstimates)
+                add("/plugins/" + id, plugin["label"].asString(), tr("plugins"));
+        }
         add("/about", tr("about"));
         return data(result);
     }
@@ -793,16 +817,15 @@ Response Application::dispatch(const Request& request) {
     }
     if (get && starts(path, "/plugins/")) {
         const auto id = path.substr(9);
-        const auto plugin = plugins.find(id);
-        if (plugin == plugins.end() || store->query("SELECT id FROM pvl_plugins WHERE path=? AND enabled=1", {id}).empty())
-            throw Error(404, "not_found");
-        return page(plugin->second.label, "<h1>" + escape(plugin->second.label) + "</h1><p>" +
-                    escape(plugin->second.content) + "</p>", csrf);
+        const auto* plugin = enabledPlugin(id);
+        if (!plugin || plugin->kind == PluginKind::WeeklyEstimates) throw Error(404, "not_found");
+        if (plugin->kind == PluginKind::LoanCalculator) return shell(tr(plugin->label), "plugins/" + id);
+        return page(plugin->label, "<h1>" + escape(plugin->label) + "</h1><p>" + escape(plugin->content) + "</p>", csrf);
     }
     if (path == "/plugins" || path == "/api/v1/plugins" || starts(path, "/api/v1/plugins/")) {
         requireAdmin();
         if (get && !api) return shell(tr("plugins"), "plugins");
-        if (get && path == "/api/v1/plugins") return data(installed(false));
+        if (get && path == "/api/v1/plugins") return data(installed());
         if (post && starts(path, "/api/v1/plugins/")) {
             const auto suffix = path.substr(16);
             const auto separator = suffix.find('/');
@@ -813,7 +836,7 @@ Response Application::dispatch(const Request& request) {
             const auto plugin = single(store->query("SELECT path FROM pvl_plugins WHERE id=?", {id}));
             if (operation == "enable" && !plugins.count(plugin["path"].asString())) throw Error(409, "constraint");
             store->execute("UPDATE pvl_plugins SET enabled=? WHERE id=?", {operation == "enable" ? 1 : 0, id});
-            return data(installed(false));
+            return data(installed());
         }
         throw Error(405, "method");
     }
@@ -867,6 +890,8 @@ Response Application::dispatch(const Request& request) {
             "FROM pvl_expenses entry JOIN pvl_accounts_current account ON account.id=entry.id_account "
             "JOIN pvl_currencies currency ON currency.id=entry.id_currency" +
             where({role == 1 ? "" : "account.id_user=" + std::to_string(user)}) + " ORDER BY entry.date DESC,entry.id DESC LIMIT 8");
+        if (const auto* plugin = enabledPlugin(weeklyEstimatesId); plugin && plugin->kind == PluginKind::WeeklyEstimates)
+            result[weeklyEstimatesId] = weeklyEstimates(*store, role, user);
         return data(result);
     }
     for (const auto& resource : resources) {

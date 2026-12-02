@@ -313,9 +313,16 @@ static std::string recurringSchedule(const std::string& source) {
         ))sql";
 }
 
-static Value estimates(Repository& db, const Params& filters, int role, Json::Int64 user) {
+static constexpr Json::Int64 secondsPerDay = 86400;
+
+static Json::Int64 currentUtcDay() {
+    return std::time(nullptr) / secondsPerDay * secondsPerDay;
+}
+
+static Value estimates(Repository& db, const Params& filters, int role, Json::Int64 user, Json::Int64 today,
+                       bool limitResults = true) {
     std::string entries;
-    std::vector<Value> args;
+    std::vector<Value> args{today};
     for (const std::string name : {"income", "expenses", "planned-income", "planned-expenses"}) {
         const bool planned = name.rfind("planned-", 0) == 0;
         const bool income = name == "income" || name == "planned-income";
@@ -339,16 +346,30 @@ static Value estimates(Repository& db, const Params& filters, int role, Json::In
     args.push_back(from.empty() ? Value() : Value(Json::Int64(integer(from.mapped()))));
     args.push_back(to.empty() ? Value() : Value(Json::Int64(integer(to.mapped()))));
 
-    Value result;
-    result["items"] = limitedQuery(db,
-        std::string(reportClock) + ", dated_entries AS (" + entries + ")" +
+    const auto sql =
+        "WITH RECURSIVE today(day) AS (VALUES (?)), dated_entries AS (" + entries + ")" +
         recurringSchedule("SELECT e.id_account,a.id_currency,e.amount,e.date" + recurring.from + recurring.condition) +
         ", entries AS (SELECT * FROM dated_entries UNION ALL SELECT id_currency,date,'planned',0,amount FROM occurrences)"
         " SELECT c.id AS id_currency,COALESCE(NULLIF(c.iso,''),c.name) AS currency,"
         "CAST(strftime('%s',e.date,'unixepoch','start of day') AS INTEGER) AS day,e.basis,"
         "SUM(e.income) AS income,SUM(e.expenses) AS expenses,SUM(e.income)-SUM(e.expenses) AS net"
         " FROM entries e JOIN pvl_currencies c ON c.id=e.id_currency GROUP BY c.id,day,e.basis"
-        " HAVING day IS NOT NULL ORDER BY c.id,day", args);
+        " HAVING day IS NOT NULL ORDER BY c.id,day";
+    Value result;
+    result["items"] = limitResults ? limitedQuery(db, sql, args) : db.query(sql, args);
+    return result;
+}
+
+Value weeklyEstimates(Repository& db, int role, Json::Int64 user) {
+    const auto today = currentUtcDay();
+    // The Unix epoch is a Thursday, weekday 4 when Sunday is 0.
+    const auto weekday = (today / secondsPerDay + 4) % 7;
+    const auto daysUntilSunday = (7 - weekday) % 7;
+    const auto through = today + (daysUntilSunday + 1) * secondsPerDay - 1;
+    auto result = estimates(db, {{"from", std::to_string(today)}, {"to", std::to_string(through)}}, role, user, today,
+                            false);
+    result["from"] = today;
+    result["to"] = through;
     return result;
 }
 
@@ -430,7 +451,7 @@ static Value balancesReport(Repository& db, const Params& filters, int role, Jso
 }
 
 Value report(Repository& db, const std::string& name, const Params& filters, int role, Json::Int64 user) {
-    if (name == "estimates") return estimates(db, filters, role, user);
+    if (name == "estimates") return estimates(db, filters, role, user, currentUtcDay());
     if (name == "balance-projection" || name == "fund-distribution")
         return balancesReport(db, filters, role, user, name == "balance-projection");
     Params params = filters;
