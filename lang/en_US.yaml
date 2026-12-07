@@ -154,11 +154,13 @@ errors:
   single_statement: Choose a file containing one bank or credit card statement.
   empty_file: The file contains no transaction records.
   invalid_date: The date is invalid or cannot be represented in whole UTC seconds.
+  invalid_utc_offset: Enter a UTC offset such as +03:00 or -05:00.
   invalid_columns: The number of fields differs from the column mapping.
   invalid_amount: Check the amount and its decimal separator.
   wrong_sign: This amount does not match the selected expense sign.
   invalid_encoding: Choose the encoding used by the source file.
   choose_rows: Select at least one valid row to import.
+  choose_category: Choose a category for every row selected for import.
   choose_columns: Select at least one column.
 reports: Reports
 expense_breakdown: Expenses by category
@@ -192,6 +194,11 @@ map_file: Map records
 destination: Destination
 source_account: Statement account
 source_id: Source identifier
+source_category: Source category
+default_category: Default category (optional)
+memo_category: Use the OFX/QFX memo as the source category
+automap_categories: Auto-map categories
+create_category: Create category
 choose_value: Choose a record
 all_values: All
 records: records
@@ -200,6 +207,7 @@ date_iso: YYYY-MM-DD
 date_mdy: Month / day / year
 date_dmy: Day / month / year
 date_unix: Unix seconds
+source_utc_offset: Source UTC offset (optional)
 sign: Source expense sign
 negative_debits: Negative amounts are expenses
 positive_expenses: Positive amounts are expenses

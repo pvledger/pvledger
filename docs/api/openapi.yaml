@@ -1627,11 +1627,11 @@ paths:
           application/json:
             schema:
               type: object
-              required: [dataset, id_account, id_category, id_currency, rows]
+              required: [dataset, id_account, id_currency, rows]
               properties:
                 dataset: {type: string, enum: [expenses]}
                 id_account: {type: integer}
-                id_category: {type: integer}
+                id_category: {type: integer, nullable: true, description: Optional default category}
                 id_currency: {type: integer}
                 rows:
                   type: array
@@ -1644,17 +1644,18 @@ paths:
                       date: {type: integer, format: int64}
                       amount: {type: number}
                       description: {type: string}
+                      category: {type: string, description: Optional source category name}
                       currency: {type: string, description: Source ISO code when supplied}
                       source_id: {type: string}
                       error: {type: string, description: File parser error for an ineligible row}
       responses:
-        '200': {description: Mapped rows with error and duplicate flags and a session-bound ten-minute review token}
+        '200': {description: "Mapped rows with normalized source category labels, error and duplicate flags, and a session-bound ten-minute review token"}
         '403': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
   /import/commit:
     post:
       summary: Insert the explicitly selected rows of a reviewed import atomically
-      description: Each selected expense debits its account. The batch, balance changes and resulting history entries commit together.
+      description: Each selected expense debits its account. New categories, expenses, balance changes and history entries commit together.
       parameters:
         - $ref: '#/components/parameters/csrf'
       requestBody:
@@ -1667,7 +1668,28 @@ paths:
               properties:
                 token: {type: string}
                 confirm: {type: boolean, enum: [true]}
-                rows: {type: array, minItems: 1, uniqueItems: true, items: {type: integer, minimum: 0}}
+                rows:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  description: Zero-based preview indices. Each index may appear only once across all forms.
+                  items:
+                    oneOf:
+                      - type: integer
+                        minimum: 0
+                        description: Use the preview's default category.
+                      - type: object
+                        additionalProperties: false
+                        required: [index, id_category]
+                        properties:
+                          index: {type: integer, minimum: 0}
+                          id_category: {type: integer, minimum: 1}
+                      - type: object
+                        additionalProperties: false
+                        required: [index, use_source_category]
+                        properties:
+                          index: {type: integer, minimum: 0}
+                          use_source_category: {type: boolean, enum: [true], description: Reuse or create the row's previewed category by exact name.}
       responses:
         '200': {description: Imported, skipped and failed counts}
         '409': { $ref: '#/components/responses/Error' }

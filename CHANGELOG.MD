@@ -1,5 +1,10 @@
 # PVLedger changelog
 
+## Unreleased
+
+- Select expense categories per import row, or auto-map source labels and create missing categories when confirming the import.
+- Accept CSV day/month/year and month/day/year timestamps with an optional UTC offset, and OFX/QFX rows that repeat the statement currency at a rate of 1.
+
 ## 0.1.4 — Released 2026-12-02
 
 - Added the **Loan calculator** plugin for fixed-rate monthly payments, total interest and payment schedules.

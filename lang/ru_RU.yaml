@@ -22,6 +22,8 @@ errors:
   opening_balance_required: Перед проведением операции укажите остаток на текущем счёте.
   posting_amount_required: Укажите сумму операции.
   posting_currency_mismatch: Для проведения расхода выберите валюту текущего счёта.
+  choose_category: Выберите категорию для каждой строки, отмеченной для импорта.
+  invalid_utc_offset: Введите смещение от UTC, например +03:00 или -05:00.
 planned_expenses: Планируемые расходы
 recurring_expenses: Регулярные расходы
 categories: Категории расходов
@@ -100,6 +102,13 @@ balance_bar: Диаграмма остатков
 data_tools: Данные
 import_file: Импорт
 export_file: Экспорт
+source_category: Исходная категория
+default_category: Категория по умолчанию (необязательно)
+memo_category: Использовать примечание OFX/QFX как исходную категорию
+automap_categories: Подобрать категории автоматически
+create_category: Создать категорию
+id_category: Категория
+source_utc_offset: Смещение времени от UTC (необязательно)
 statuses:
   "0": Запланировано
   "1": Обработано

@@ -1,13 +1,13 @@
 # PVLedger — Web Application Specification
 
-**Document version:** v0.19\
-**Date:** 2026-12-02\
+**Document version:** v0.20\
+**Date:** 2026-12-07\
 **Product:** PVLedger  
 **Application release:** 0.1.4 (released 2026-12-02)\
 **Slogan:** “Manage your finances privately”\
 **Database reference:** SQLite schema v0.7.3. [Database specification](pvledger_database_spec.md)\
 **Target release:** v1 (SQLite-first)  
-**Scope of this revision:** Application release 0.1.4.
+**Scope of this revision:** Per-entry category selection and auto-mapping in expense imports.
 
 > **Reading guide:** **Required** means supplied by the project owner or established in the attached database specification. **Proposed** is a starting implementation choice that may be changed. **Later** means explicitly deferred or not yet specified. The database specification and its source SQL govern the *existing* schema; this document must not be read as permission to modify it silently.
 
@@ -296,9 +296,11 @@ Actual income follows the insert-time posting rule in §3.2. Planned income can 
 
 **Required:** Add a step-based Import Wizard reachable from the left navigation. It accepts local files in **CSV**, **QIF**, and **OFX/QFX** formats. OFX/QFX support is file parsing, not a bank connection or online synchronization. This wizard does **not** assume an unmodeled general transaction table exists.
 
-**Proposed workflow:** (1) select a file and detect/confirm format; (2) select the target current account and intended target data type (e.g., actual expenses or actual income), with the destination restricted to currently modeled fields; (3) map source columns/payees, dates, amount signs, currencies and categories to supported PVLedger fields; (4) preview parsed rows, required fields, validation errors, and potential duplicates; (5) explicitly confirm authorized writes; (6) show imported/skipped/failed counts and downloadable error details. CSV mapping should allow delimiter, encoding, header, decimal separator, and date-format choices. QIF parsing should support its applicable account/transaction conventions; OFX/QFX should parse supported SGML/XML variants and transaction identifiers when present. Unsupported formats/record types must be explained, not silently discarded.
+The wizard imports actual expenses into a current account. Select the format, account, currency and parsing options, then review parsed rows, validation errors and potential duplicates before selecting and confirming rows. Show imported, skipped and failed counts and provide downloadable row-level details. CSV mapping supports delimiter, encoding, header, decimal separator and date-format choices. Day/month/year and month/day/year CSV timestamps accept an optional UTC offset and default to UTC. OFX/QFX supports SGML/XML variants and transaction identifiers and accepts a repeated transaction currency when it equals the statement currency and its rate is 1. Show errors for unsupported records or currency adjustments.
 
-**Data integrity and security:** Confirming an expense import debits the account and captures each changed balance under §3.2–3.3. A failed row rolls back the whole selected batch. Preserve date accuracy and currency context; do not silently convert foreign currencies. Validate file size, encoding, content type, malformed OFX/XML, duplicate detection and account/role permissions. Show duplicate candidates with a review choice (e.g. skip/import) rather than assuming uniqueness that the schema does not enforce. Use transactions or clearly disclosed batch-commit behavior; partial import results must be auditable in the result summary without adding a database audit table implicitly.
+**Category assignment:** Each eligible row must have an editable category selector in the review. An optional default category prefills the selectors. Auto-mapping uses a mapped CSV category column, the QIF category field or the OFX/QFX memo when explicitly enabled. Trim source labels and compare existing category names exactly, including case. Offer to create a category for an unmatched label. Each auto-mapped selection can be overridden, and an included row requires a category before confirmation. Resolve source labels again when confirming the included rows so repeated labels share a single category.
+
+**Data integrity and security:** Preview is read-only. Confirmation adds any required categories, debits the account and captures each changed balance under §3.2–3.3. A failed row rolls back the categories and the whole selected batch. Preserve dates and currencies. Validate file size, encoding, malformed OFX/XML, duplicate detection, category references and account/role permissions. Show duplicate candidates with an explicit skip or import choice.
 
 ### 3.7 Export Wizard
 
@@ -722,7 +724,7 @@ The browser UI should use a versioned, same-origin API prefix `/api/v1`. This is
 | Users | `/api/v1/users` | Admin CRUD; avoid exposing password digests |
 | Roles | `/api/v1/roles` | Read roles; modification policy TBD |
 | Reference lookup values | `GET /api/v1/lookups/{resource}` (or existing authorized list endpoints) | Resolve `{id,label}` options from the correct referenced table, including user displayname/username fallback |
-| Import | `POST /api/v1/import/preview`, `POST /api/v1/import/commit` (proposed) | Parse CSV/QIF/OFX/QFX; map records, preview warnings, confirm validated writes |
+| Import | `POST /api/v1/import/preview`, `POST /api/v1/import/commit` | Preview mapped CSV/QIF/OFX/QFX records, then commit selected rows with existing or source-derived categories |
 | Export | `POST /api/v1/export/preview`, `POST /api/v1/export/download` (proposed) | Authorized dataset, filters and file download in CSV, ODS, XLSX, QIF, OFX or QFX |
 | Reports | `GET /api/v1/reports/expense-categories`, `GET /api/v1/reports/spending`, `GET /api/v1/reports/balances`, `GET /api/v1/reports/estimates`, `GET /api/v1/reports/balance-projection`, `GET /api/v1/reports/fund-distribution` | Category totals, daily spending, cash flow estimates, balance snapshots, projected balances and fund distribution |
 | Settings | `GET/PATCH /api/v1/settings` | Admin preference changes |
@@ -736,7 +738,7 @@ The browser UI should use a versioned, same-origin API prefix `/api/v1`. This is
 
 - Validate all IDs and foreign-key references; `404` for not found, `409` for integrity conflicts, `400`/`422` for invalid input, `401`/`403` for auth failures. For history, enforce existing parent account and non-null timestamp/balance, and get snapshot currency from its parent account; never expose history from another account without authorization. For income, require an existing current account and non-NULL `name`, `amount` and integer Unix `date`; derive display currency only from the linked current account. Validate newly submitted planned-income and planned-expense status codes according to §3.2. Status changes do not post transactions.
 - List routes support `page`, `page_size`, `sort` and allowlisted filter parameters; income filters accept `id_account`, inclusive `from` and `to` in Unix seconds, with an integer `status` code available for planned income. Existing legacy planned-income codes remain queryable through the API. Reference lookups must filter to authorized rows and return display labels alongside stable IDs; write routes must validate the submitted IDs against actual FKs.
-- Import/export endpoints are **proposals**, not part of the database contract. Use size/row/time limits, authenticated sessions, CSRF protection for mutations, validation-only preview, explicit commit, and unguessable short-lived upload/job references where applicable. Report/export results must recheck access at request time and never expose user passwords or configuration secrets.
+- Import and export use size and row limits, authenticated sessions, CSRF protection for mutations and read-only previews. An import commit requires explicit row selection and a session-bound, ten-minute review token. Report and export requests must recheck access and protect user passwords and configuration secrets.
 - Never expose password digest or database credentials in API responses.
 - Return consistent error JSON, e.g. `{"error":{"code":"VALIDATION_ERROR","message":"..."}}`, with localized display text as a separate concern.
 - The API must apply all authorization and user-data visibility rules independently of UI navigation.
@@ -1005,7 +1007,7 @@ Sphinx generates both editions under `docs/doc/_build/html/` with a language cho
 - Desktop menu is vertical at the left, includes Reports and Data (Import/Export), keeps submenu groups beneath their parents and is accessible on keyboard/mobile devices.
 - Every FK form field uses its actual referenced table for selectable options and shows a readable label; user selectors prefer `displayname`, then `username`; IDs, never display labels, are submitted and validated server-side.
 - CSV, QIF and OFX/QFX test fixtures (including encodings, malformed input, duplicated transactions, sign conventions and unusual dates) preview correctly; unrecognized records/errors cannot be silently committed.
-- Import preview and duplicate review preserve the ledger. Confirmation posts each selected expense once. Verify that an error writing any snapshot rolls back the whole batch.
+- Import preview and duplicate review preserve the ledger. Confirming the selected rows creates only the missing categories those rows use and posts each selected expense once. Verify that an error writing any snapshot also rolls back category creation.
 - Export Wizard returns authorized data in correctly escaped CSV, typed ODS/XLSX workbooks or fixed-field QIF/OFX/QFX transactions. Verify preview counts, signed amounts, dates, attachment types and filenames, text escaping, and errors for incompatible datasets or mixed account/currency selections.
 - Reports render category breakdowns, daily spending totals and current/savings balance histories from recorded values; empty/duplicate-timestamp datasets have defined display behavior, mixed currencies are separated, and chart data equals its accessible table values.
 - CLI help/version exit without loading the DB; invalid `-c` path shows actionable error.
@@ -1169,3 +1171,4 @@ The schema and database specification are maintained in the repository. [SQLite 
 | v0.17 | 2026-12-02 | Specified annual recurring expenses in Cash flow estimates and Projected balances. |
 | v0.18 | 2026-12-02 | Specified the bundled Loan calculator and Weekly cash flow estimates plugins and the manifest v2 contract. |
 | v0.19 | 2026-12-02 | Released application 0.1.4 with bundled plugins and annual recurring expenses in forecasts. |
+| v0.20 | 2026-12-07 | Specified per-entry import categories, source category auto-mapping, category creation on confirmation and CSV/OFX format handling. |

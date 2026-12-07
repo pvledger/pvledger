@@ -232,7 +232,6 @@ Json::Int64 positiveId(const Value& value) {
 }
 Value validateMapping(Repository& db, const Value& mapping, int role, Json::Int64 user) {
     auto account = positiveId(mapping["id_account"]);
-    auto category = positiveId(mapping["id_category"]);
     auto currency = positiveId(mapping["id_currency"]);
     const auto accounts = db.query("SELECT id_currency,amount FROM pvl_accounts_current WHERE id=? AND (?=1 OR id_user=?)",
                                    {account, role, user});
@@ -240,9 +239,12 @@ Value validateMapping(Repository& db, const Value& mapping, int role, Json::Int6
     require(accounts[0]["id_currency"].asInt64() == currency, "posting_currency_mismatch");
     require(!accounts[0]["amount"].isNull(), "opening_balance_required");
     const auto currencies = db.query("SELECT iso FROM pvl_currencies WHERE id=?", {currency});
-    require(!currencies.empty() && !db.query("SELECT id FROM pvl_expenses_categories WHERE id=?", {category}).empty(),
-            "invalid_reference");
+    require(!currencies.empty(), "invalid_reference");
     return currencies[0]["iso"];
+}
+void validateCategory(Repository& db, const Value& category) {
+    require(!db.query("SELECT id FROM pvl_expenses_categories WHERE id=?", {positiveId(category)}).empty(),
+            "invalid_reference");
 }
 bool duplicateExpense(Repository& db, const Value& mapping, const Value& row) {
     return !db.query("SELECT id FROM pvl_expenses WHERE id_account=? AND id_currency=? AND date=? AND amount=? AND name=? LIMIT 1",
@@ -575,6 +577,7 @@ Response exportData(Repository& db, const Value& input, bool download, int role,
 Value previewExpenses(Repository& db, const Value& input, int role, Json::Int64 user) {
     require(input["dataset"] == "expenses", "expense_target");
     const auto iso = validateMapping(db, input, role, user);
+    if (!input["id_category"].isNull()) validateCategory(db, input["id_category"]);
     const auto& rows = input["rows"];
     require(rows.isArray() && !rows.empty() && rows.size() <= batchLimit, "import_limit");
     Value output;
@@ -585,6 +588,11 @@ Value previewExpenses(Repository& db, const Value& input, int role, Json::Int64 
         require(source.isObject());
         Value row;
         for (auto key : {"name", "description", "date", "amount", "source_id", "currency", "error"}) row[key] = source[key];
+        if (validText(source["category"], 4096, true)) {
+            const auto name = source["category"].asString();
+            const auto start = name.find_first_not_of(" \n\r\t");
+            row["category"] = name.substr(start, name.find_last_not_of(" \n\r\t") - start + 1);
+        }
         if (!validText(row["error"], 256, false)) row["error"] = "invalid_input";
         if (row["error"].asString().empty()) {
             if (!validText(row["name"], 4096, true) || !validText(row["description"], 4096, false) ||
@@ -613,19 +621,40 @@ Value commitExpenses(Repository& db, const Value& preview, const Value& selectio
     require(selection.isArray() && !selection.empty() && selection.size() <= preview["rows"].size());
     Transaction transaction(db);
     const auto iso = validateMapping(db, preview, role, user);
-    std::set<unsigned> indices;
-    for (const auto& index : selection) {
-        require(index.isUInt() && index.isIntegral() && index.asUInt() < preview["rows"].size() && indices.insert(index.asUInt()).second);
+    std::map<unsigned, Value> categories;
+    for (const auto& choice : selection) {
+        const auto& index = choice.isObject() ? choice["index"] : choice;
+        require(index.isUInt() && index.isIntegral() && index.asUInt() < preview["rows"].size());
         const auto& row = preview["rows"][index.asUInt()];
         require(row["error"].asString().empty(), "invalid_expense");
         if (!row["currency"].isNull() && row["currency"] != iso) throw Error(409, "preview_needed");
         if (!row["duplicate"].asBool() && duplicateExpense(db, preview, row)) throw Error(409, "preview_needed");
+        Value category = preview["id_category"];
+        if (choice.isObject()) {
+            require(choice.size() == 2);
+            if (choice.isMember("id_category")) {
+                category = positiveId(choice["id_category"]);
+            } else {
+                require(choice["use_source_category"].isBool() && choice["use_source_category"].asBool());
+                category = row["category"];
+                require(!category.isNull(), "choose_category");
+            }
+        }
+        require(!category.isNull(), "choose_category");
+        if (!category.isString()) validateCategory(db, category);
+        require(categories.emplace(index.asUInt(), std::move(category)).second);
     }
-    // Check every selected row against the same database state before inserting any of them.
-    for (const auto index : indices) {
+    // Validate all selections before inserting categories or posting expenses in source order.
+    for (const auto& [index, category] : categories) {
         const auto& row = preview["rows"][index];
+        auto id = category;
+        if (category.isString()) {
+            const auto matches = db.query("SELECT id FROM pvl_expenses_categories WHERE name=? ORDER BY id LIMIT 1", {category});
+            id = matches.empty() ? Value(Json::Int64(db.execute("INSERT INTO pvl_expenses_categories(name) VALUES(?)", {category})))
+                                 : matches[0]["id"];
+        }
         db.execute("INSERT INTO pvl_expenses(id_account,id_currency,id_category,name,date,amount,description) "
-                   "VALUES(?,?,?,?,?,?,?)", {preview["id_account"], preview["id_currency"], preview["id_category"],
+                   "VALUES(?,?,?,?,?,?,?)", {preview["id_account"], preview["id_currency"], id,
                    row["name"], row["date"], row["amount"], row["description"]});
     }
     transaction.commit();
