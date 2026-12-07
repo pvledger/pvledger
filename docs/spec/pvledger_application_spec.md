@@ -1,13 +1,13 @@
 # PVLedger — Web Application Specification
 
-**Document version:** v0.20\
+**Document version:** v0.21\
 **Date:** 2026-12-07\
 **Product:** PVLedger  
-**Application release:** 0.1.4 (released 2026-12-02)\
+**Application release:** 0.1.5 (released 2026-12-07)\
 **Slogan:** “Manage your finances privately”\
 **Database reference:** SQLite schema v0.7.3. [Database specification](pvledger_database_spec.md)\
 **Target release:** v1 (SQLite-first)  
-**Scope of this revision:** Per-entry category selection and auto-mapping in expense imports.
+**Scope of this revision:** Application release 0.1.5.
 
 > **Reading guide:** **Required** means supplied by the project owner or established in the attached database specification. **Proposed** is a starting implementation choice that may be changed. **Later** means explicitly deferred or not yet specified. The database specification and its source SQL govern the *existing* schema; this document must not be read as permission to modify it silently.
 
@@ -1172,3 +1172,4 @@ The schema and database specification are maintained in the repository. [SQLite 
 | v0.18 | 2026-12-02 | Specified the bundled Loan calculator and Weekly cash flow estimates plugins and the manifest v2 contract. |
 | v0.19 | 2026-12-02 | Released application 0.1.4 with bundled plugins and annual recurring expenses in forecasts. |
 | v0.20 | 2026-12-07 | Specified per-entry import categories, source category auto-mapping, category creation on confirmation and CSV/OFX format handling. |
+| v0.21 | 2026-12-07 | Released application 0.1.5 with per-entry expense import categories and expanded CSV, OFX and QFX format support. |

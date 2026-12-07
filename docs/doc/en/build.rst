@@ -109,7 +109,7 @@ Windows builds
 
 Both toolchains build ``pvledger.exe`` and ``pvledger-win-helper.exe``. The
 ``package-windows`` target stages these binaries and the runtime assets,
-then creates ``build/windows/packages/pvledger-0.1.4-windows-x64-setup.exe``.
+then creates ``build/windows/packages/pvledger-0.1.5-windows-x64-setup.exe``.
 Install NSIS 3.x on the build machine. CMake searches common Windows locations
 and ``PATH``. Use ``-DPVLEDGER_MAKENSIS=/path/to/makensis`` to override it.
 

@@ -1,6 +1,6 @@
 # PVLedger changelog
 
-## Unreleased
+## 0.1.5 — Released 2026-12-07
 
 - Select expense categories per import row, or auto-map source labels and create missing categories when confirming the import.
 - Accept CSV day/month/year and month/day/year timestamps with an optional UTC offset, and OFX/QFX rows that repeat the statement currency at a rate of 1.

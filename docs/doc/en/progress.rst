@@ -1,6 +1,15 @@
 Project progress
 ================
 
+Version 0.1.5 (released 7 December 2026)
+--------------------------------------------------
+
+* Select an expense category for each import row, or map source categories
+  automatically and create missing categories when confirming the import.
+* CSV accepts day/month/year and month/day/year timestamps with an optional UTC
+  offset. OFX and QFX accept rows that repeat the statement currency at a rate
+  of 1.
+
 Version 0.1.4 (released 2 December 2026)
 --------------------------------------------------
 
