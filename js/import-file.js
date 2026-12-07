@@ -123,13 +123,21 @@ function ofxRecords(text) {
     check(["DTSTART", "DTEND", "STMTTRN"].includes(child.tagName), "unsupported_record");
   const account = statement.querySelector("BANKACCTFROM > ACCTID, CCACCTFROM > ACCTID")?.textContent.trim();
   const expenseTypes = ["DEBIT", "CHECK", "PAYMENT", "CASH", "DIRECTDEBIT", "FEE", "SRVCHG", "ATM", "POS", "REPEATPMT", "OTHER"];
-  return Array.from(transactions, (transaction) => ({
-    name: field(transaction, "NAME") || field(transaction, "MEMO"), description: field(transaction, "MEMO"),
-    date: field(transaction, "DTPOSTED"), amount: field(transaction, "TRNAMT"), source_id: field(transaction, "FITID"),
-    source_account: account, currency, error: !expenseTypes.includes(field(transaction, "TRNTYPE")) ||
-      transaction.querySelector("CURRENCY, ORIGCURRENCY, CORRECTFITID, CORRECTACTION, SPLIT, BANKACCTTO, CCACCTTO")
-      ? "unsupported_record" : ""
-  }));
+  return Array.from(transactions, (transaction) => {
+    const currencies = transaction.querySelectorAll("CURRENCY");
+    const entryCurrency = currencies[0];
+    const redundantCurrency = !entryCurrency || (currencies.length === 1 && entryCurrency.parentElement === transaction &&
+      entryCurrency.children.length === 2 && field(entryCurrency, "CURSYM") === currency &&
+      /^\+?0*1(?:\.0+)?$/.test(field(entryCurrency, "CURRATE") ?? ""));
+    const memo = field(transaction, "MEMO");
+    return {
+      name: field(transaction, "NAME") || memo, description: memo,
+      date: field(transaction, "DTPOSTED"), amount: field(transaction, "TRNAMT"), source_id: field(transaction, "FITID"),
+      source_account: account, currency, error: !expenseTypes.includes(field(transaction, "TRNTYPE")) || !redundantCurrency ||
+        transaction.querySelector("ORIGCURRENCY, CORRECTFITID, CORRECTACTION, SPLIT, BANKACCTTO, CCACCTTO")
+        ? "unsupported_record" : ""
+    };
+  });
 }
 
 export function parseFile(text, format, options) {
@@ -148,7 +156,16 @@ export function parseFile(text, format, options) {
   return {records, columns};
 }
 
-function timestamp(raw, format) {
+function offsetSeconds(value) {
+  if (!value?.trim()) return 0;
+  const parts = /^([+-])(\d{2}):(\d{2})$/.exec(value.trim());
+  check(parts && Number(parts[3]) < 60, "invalid_utc_offset");
+  const minutes = Number(parts[2]) * 60 + Number(parts[3]);
+  check(minutes <= 14 * 60, "invalid_utc_offset");
+  return minutes * (parts[1] === "-" ? -60 : 60);
+}
+
+function timestamp(raw, format, utcOffset) {
   const text = String(raw ?? "").trim();
   if (format === "unix") {
     check(/^-?\d+$/.test(text), "invalid_date");
@@ -169,12 +186,16 @@ function timestamp(raw, format) {
     check(match, "invalid_date");
     [, y, m, d] = match;
   } else {
-    const match = /^(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*(?:[/.-]|')\s*(\d{4}|\d{2})$/.exec(text);
+    const match = /^(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*(?:[/.-]|')\s*(\d{4}|\d{2})(?:\s+(\d{2}):(\d{2}):(\d{2}))?$/.exec(text);
     check(match && ["mdy", "dmy"].includes(format), "invalid_date");
     m = format === "mdy" ? match[1] : match[2];
     d = format === "mdy" ? match[2] : match[1];
     y = Number(match[3]);
     if (match[3].length === 2) y += y >= 70 ? 1900 : 2000;
+    hour = Number(match[4] ?? 0);
+    minute = Number(match[5] ?? 0);
+    second = Number(match[6] ?? 0);
+    if (match[4]) offset = utcOffset;
   }
   const date = new Date(0);
   date.setUTCFullYear(Number(y), Number(m) - 1, Number(d));
@@ -185,15 +206,20 @@ function timestamp(raw, format) {
 }
 
 export function mapRows(file, options) {
+  const utcOffset = offsetSeconds(options.utcOffset);
   return file.records.map((record) => {
     const row = {};
     try {
       if (Array.isArray(record)) {
         check(record.length === file.columns.length, "invalid_columns");
         for (const [key, column] of Object.entries(options.mapping)) if (column !== "") row[key] = record[Number(column)];
-      } else Object.assign(row, record);
+      } else {
+        Object.assign(row, record);
+        if (options.memoCategory) row.category = row.description;
+      }
+      if (row.category !== undefined) row.category = row.category.trim();
       if (row.error) return row;
-      row.date = timestamp(row.date, options.date);
+      row.date = timestamp(row.date, options.date, utcOffset);
       let amount = String(row.amount ?? "").trim();
       if (options.decimal === ",") {
         check(!amount.includes("."), "invalid_amount");

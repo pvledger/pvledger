@@ -142,69 +142,128 @@ export async function workflow(context) {
         mappingForm.append(node("p", tr("source_account") + " · " + parsed.records[0].source_account));
       const account = await selectRef(mappingForm, "id_account", "accounts/current", true);
       const currency = await selectRef(mappingForm, "id_currency", "currencies", true);
-      const category = await selectRef(mappingForm, "id_category", "expense-categories", true);
+      const categories = await lookup("expense-categories");
+      const defaultCategory = field(mappingForm, "default_category", options(categories));
       const mapped = {};
       const csv = type === "csv";
       if (csv) {
         const columns = parsed.columns.map((title, i) => [String(i), (i + 1) + " · " + title]);
-        for (const key of ["name","amount","date","description","currency","source_id"]) {
+        for (const key of ["name","amount","date","description","currency","source_id","category"]) {
           const picker = options(columns);
           picker.required = ["name","amount","date"].includes(key);
           const index = parsed.columns.findIndex(x => x.trim().toLowerCase() === key);
           if (index >= 0) picker.value = String(index);
-          mapped[key] = field(mappingForm, key, picker);
+          mapped[key] = field(mappingForm, key === "category" ? "source_category" : key, picker);
         }
         const example = Object.fromEntries(parsed.records[0].map((v, i) => [columns[i]?.[1] ?? String(i + 1), v]));
         mappingForm.append(table([example], Object.keys(example), ""));
       }
-      const dates = type === "ofx" || type === "qfx" ? [["ofx", "OFX"]] :
+      const ofx = type === "ofx" || type === "qfx";
+      const memoCategory = ofx ? field(mappingForm, "memo_category", input("checkbox")) : null;
+      if (memoCategory) memoCategory.parentElement.className = "check";
+      const dates = ofx ? [["ofx", "OFX"]] :
         (type === "qif" ? ["mdy","dmy","iso"] : ["iso","mdy","dmy","unix"]).map(x => [x, tr("date_" + x)]);
       const date = field(mappingForm, "date_format", choice(dates));
+      const utcOffset = csv ? field(mappingForm, "source_utc_offset", input("text")) : null;
+      if (utcOffset) {
+        utcOffset.placeholder = "+00:00";
+        date.onchange = () => {
+          utcOffset.disabled = !["dmy", "mdy"].includes(date.value);
+          utcOffset.parentElement.hidden = utcOffset.disabled;
+        };
+        date.onchange();
+      }
       const sign = field(mappingForm, "sign", choice([["negative",tr("negative_debits")],["positive",tr("positive_expenses")]]));
       sign.value = csv ? "positive" : "negative";
-      const ofx = type === "ofx" || type === "qfx";
       sign.disabled = ofx;
       const decimal = field(mappingForm, "decimal", choice([[".","."],[",",","]]));
       decimal.disabled = ofx;
       back(mappingForm, () => root.replaceChildren(fileForm));
       action(mappingForm, "review", async () => {
         const mapping = Object.fromEntries(Object.entries(mapped).map(([key, element]) => [key, element.value]));
-        const rows = mapRows(parsed, {mapping, sign: sign.value, date: date.value, decimal: decimal.value});
+        const rows = mapRows(parsed, {
+          mapping, sign: sign.value, date: date.value, decimal: decimal.value,
+          memoCategory: memoCategory?.checked, utcOffset: utcOffset?.disabled ? undefined : utcOffset?.value
+        });
         const preview = await request("import/preview", "POST", {dataset: "expenses", rows, id_account: +account.value,
-          id_category: +category.value, id_currency: +currency.value});
+          id_category: defaultCategory.value ? +defaultCategory.value : undefined, id_currency: +currency.value});
         const review = panel("review");
         review.classList.add("review");
-        review.append(node("p", [account, currency, category].map(s => s.selectedOptions[0].text).join(" · ")));
+        review.append(node("p", [account, currency].map(s => s.selectedOptions[0].text).join(" · ")));
         const details = preview.rows.map((row, i) => ({row: i + 1, name: row.name, date: row.date, amount: row.amount, currency: row.currency || currency.selectedOptions[0].text,
-          source_id: row.source_id, result: row.error ? tr("errors." + row.error) : tr(row.duplicate ? "duplicate" : "ready")}));
-        const grid = table(details, ["row","name","date","amount","currency","source_id","result"], "expenses");
+          source_category: row.category, source_id: row.source_id,
+          result: row.error ? tr("errors." + row.error) : tr(row.duplicate ? "duplicate" : "ready")}));
+        const hasSourceCategories = preview.rows.some(row => row.category && !row.error);
+        const columns = ["row", "name"];
+        if (hasSourceCategories) columns.push("source_category");
+        columns.push("id_category", "date", "amount", "currency", "source_id", "result");
+        const grid = table(details, columns, "expenses");
         const heading = node("th", tr("include"));
         heading.scope = "col";
         grid.querySelector("thead tr").prepend(heading);
-        const checks = preview.rows.map((row, i) => {
+        const categoryNames = new Map();
+        for (const [id, label] of categories) if (!categoryNames.has(label)) categoryNames.set(label, String(id));
+        const categoryColumn = columns.indexOf("id_category");
+        const selections = preview.rows.map((row, i) => {
           const check = input("checkbox");
           check.setAttribute("aria-label", tr("include") + " " + (i + 1));
           check.disabled = Boolean(row.error);
           check.checked = !row.error && !row.duplicate;
           const cell = node("td");
           cell.append(check);
-          grid.querySelector("tbody").rows[i].prepend(cell);
-          return check;
+          const entry = grid.querySelector("tbody").rows[i];
+          const picker = options(categories, tr("choose_value"));
+          picker.setAttribute("aria-label", tr("id_category") + " " + (i + 1));
+          picker.disabled = check.disabled;
+          picker.value = defaultCategory.value;
+          let suggestion;
+          if (row.category && !row.error) {
+            const match = categoryNames.get(row.category);
+            if (!match) picker.add(new Option(tr("create_category") + " · " + row.category, "source"));
+            suggestion = match ?? "source";
+          }
+          entry.cells[categoryColumn].replaceChildren(picker);
+          entry.prepend(cell);
+          return {check, picker, suggestion};
         });
+        if (hasSourceCategories) {
+          const automap = node("button", tr("automap_categories"));
+          automap.type = "button";
+          automap.className = "quiet";
+          automap.onclick = () => {
+            for (const {picker, suggestion} of selections)
+              if (suggestion) picker.value = suggestion;
+          };
+          review.append(automap);
+        }
         review.append(grid);
+        const reviewDetails = () => details.map((item, i) => {
+          const {picker} = selections[i];
+          return {...item, category: picker.value === "source" ? item.source_category :
+            picker.value ? picker.selectedOptions[0].text : null};
+        });
         const detailButton = node("button", tr("download_review"));
         detailButton.type = "button";
         detailButton.className = "quiet";
-        detailButton.onclick = () => downloadBlob(new Blob([JSON.stringify(details, null, 2)], {type: "application/json"}), "pvledger-import-review.json");
+        detailButton.onclick = () => downloadBlob(new Blob([JSON.stringify(reviewDetails(), null, 2)], {type: "application/json"}), "pvledger-import-review.json");
         review.append(detailButton);
         back(review, () => root.replaceChildren(mappingForm));
         action(review, "confirm_import", async () => {
-          const chosen = checks.flatMap((check, i) => check.checked ? [i] : []);
+          const chosen = selections.flatMap(({check}, i) => check.checked ? [i] : []);
           if (!chosen.length) throw new Error("choose_rows");
-          const result = await request("import/commit", "POST", {token: preview.token, confirm: true, rows: chosen});
+          const selected = chosen.map(index => {
+            const {picker} = selections[index];
+            if (!picker.value) {
+              picker.focus();
+              throw new Error("choose_category");
+            }
+            return picker.value === "source" ? {index, use_source_category: true} : {index, id_category: +picker.value};
+          });
+          const finalDetails = reviewDetails();
+          const result = await request("import/commit", "POST", {token: preview.token, confirm: true, rows: selected});
           const summary = node("section");
           summary.append(node("h2", tr("import_complete")), table([result], ["imported","skipped","failed"], ""));
-          detailButton.onclick = () => downloadBlob(new Blob([JSON.stringify(details.map((item, i) => ({
+          detailButton.onclick = () => downloadBlob(new Blob([JSON.stringify(finalDetails.map((item, i) => ({
             ...item, outcome: tr(chosen.includes(i) ? "imported" : "skipped")
           })), null, 2)], {type: "application/json"}), "pvledger-import-results.json");
           summary.append(detailButton);

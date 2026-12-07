@@ -6,20 +6,33 @@ Import expenses
 
 Open **Data → Import** and select a CSV, QIF, OFX or QFX file. Choose its
 encoding and map the destination current account, currency, expense
-category, date format and expense sign. For CSV, also select the delimiter,
-header and source columns.
+sign and date format. You can also choose a default category to prefill
+the review. For CSV, select the delimiter, header and source columns.
+Day/month/year and month/day/year timestamps can include ``HH:MM:SS``.
+If the CSV uses local clock times, enter its **Source UTC offset**, for
+example ``+03:00``. Leave it blank for UTC.
 
 .. figure:: images/import.png
    :alt: Import wizard with file and encoding controls
 
    The first step in the import wizard.
 
-Review the preview for parse errors and possible duplicates, select the rows
-to post, and confirm. Imported rows are actual expenses. Confirmed rows and
-their balance updates are committed together. The wizard accepts up to
-500 records in a 512 KiB file. It supports bank, cash and credit-card QIF
+In the preview, check for errors and possible duplicates. Choose a
+category for each expense you include, or click **Auto-map categories**.
+Auto-mapping uses the selected **Source category** column in CSV, the
+category field in QIF, or the memo in OFX/QFX when you enable **Use the
+OFX/QFX memo as the source category**. It trims the source label and
+reuses a category with the same name, including case. When the label
+has no match, the row shows an option to create the category. You can
+override any suggestion before confirming.
+
+Confirmation creates missing categories used by the included rows and
+saves them together with the expenses and their balance updates.
+The wizard accepts up to 500 records in a 512 KiB file. It supports
+bank, cash and credit-card QIF
 sections and single bank or credit-card statements in OFX or QFX. Each
-expense must use the destination account's currency.
+expense must use the destination account's currency. OFX/QFX records
+may repeat the statement currency at a rate of 1.
 
 Export records
 --------------

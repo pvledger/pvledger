@@ -415,6 +415,49 @@ def data_workflows(client, account, savings, database):
         assert f'data-route="reports/{route}"' in client.request("/reports/" + route)
 
 
+def import_categories(client, account, database):
+    api = "/api/v1/"
+    lookup = api + "lookups/expense-categories"
+    categories = client.request(lookup)
+    food = next(row["id"] for row in categories if row["label"] == "Food")
+    current = api + f"accounts/current/{account}"
+    opening = client.request(current)["amount"]
+    history = client.request(current + "/history")
+    rows = [{"name": f"Category test {i}", "date": 1700000000, "amount": 2, "category": label}
+            for i, label in enumerate(["  Travel  ", "Travel", "Unselected", "Overridden", "Food", ""])]
+    preview = client.request(api + "import/preview", method="POST",
+                             payload={"dataset": "expenses", "id_account": account, "id_currency": 1, "rows": rows})
+    assert [row.get("category") for row in preview["rows"]] == ["Travel", "Travel", "Unselected", "Overridden", "Food", None]
+    assert client.request(lookup) == categories
+    selected = [{"index": i, "use_source_category": True} for i in (4, 1, 0)]
+    selected.append({"index": 3, "id_category": food})
+    commit = {"token": preview["token"], "confirm": True, "rows": selected}
+    for bad in ({"index": 0, "id_category": food}, {"index": 2, "id_category": 1000000}, 5,
+                {"index": 5, "use_source_category": True}):
+        client.request(api + "import/commit", 422, "POST", {**commit, "rows": selected + [bad]})
+    with sqlite3.connect(database) as db:
+        db.execute(f"""CREATE TRIGGER fail_category_import BEFORE INSERT ON pvl_account_history_current
+                    WHEN NEW.id_account={account} AND NEW.amount={opening - 4}
+                    BEGIN SELECT RAISE(ABORT,'test import rollback'); END""")
+    client.request(api + "import/commit", 409, "POST", commit)
+    assert client.request(lookup) == categories
+    assert client.request(current + "/history") == history
+    assert client.request(current)["amount"] == opening
+    assert client.request(api + "expenses")["total"] == 0
+    with sqlite3.connect(database) as db:
+        db.execute("DROP TRIGGER fail_category_import")
+    assert client.request(api + "import/commit", method="POST", payload=commit) == {"imported": 4, "skipped": 2, "failed": 0}
+    updated = client.request(lookup)
+    assert [row["label"] for row in updated if row not in categories] == ["Travel"]
+    with sqlite3.connect(database) as db:
+        expenses = db.execute("""SELECT e.name,c.name FROM pvl_expenses e
+                              JOIN pvl_expenses_categories c ON c.id=e.id_category
+                              WHERE e.id_account=? ORDER BY e.id""", (account,)).fetchall()
+        assert expenses == [(rows[i]["name"], category) for i, category in
+                            [(0, "Travel"), (1, "Travel"), (3, "Food"), (4, "Food")]]
+    assert client.request(current)["amount"] == opening - 8
+
+
 def backup_workflows(client, directory):
     settings = "/api/v1/settings"
     restore = settings + "/restore"
@@ -707,6 +750,8 @@ def exercise(directory):
         with sqlite3.connect(database) as db:
             verify_schema(db)
         backup_workflows(client, directory)
+        client.login("writer")
+        import_categories(client, owned_account, database)
 
 
 def migration(directory, version, blocked=False):

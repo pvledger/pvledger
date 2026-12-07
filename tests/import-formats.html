@@ -24,6 +24,15 @@ try {
   equal(rows[0].date, Date.UTC(2024, 1, 29)/1000);
   equal(rows[1].error, "invalid_date");
   equal(rows[2].error, "invalid_columns");
+  const timedFile = parseFile('name;date;amount;category\nLunch;29.02.2024 15:48:21;-2,50; Food \n' +
+    'Market;29.02.2024;-2,50; Food\n', "csv", csv);
+  const timedOptions = {...options, sign: "negative", mapping: {...options.mapping, category: "3"}};
+  const timed = mapRows(timedFile, {...timedOptions, utcOffset: "+03:00"});
+  equal(timed[0].date, Date.UTC(2024, 1, 29, 12, 48, 21)/1000);
+  equal(timed[0].category, "Food");
+  equal(timed[1].date, Date.UTC(2024, 1, 29)/1000);
+  equal(mapRows(timedFile, timedOptions)[0].date, Date.UTC(2024, 1, 29, 15, 48, 21)/1000);
+  rejects(() => mapRows(timedFile, {...timedOptions, utcOffset: "+14:01"}));
   rejects(() => parseFile('a;b\n"unfinished', "csv", csv));
   rejects(() => parseFile('a;b\n"x"oops;2', "csv", csv));
   const sample = new TextDecoder("windows-1252", {fatal:true}).decode(new Uint8Array([67,97,102,233,59,51]));
@@ -33,6 +42,7 @@ try {
   equal(qifRows[0].source_account, "Checking");
   equal(qifRows[0].date, rows[0].date);
   equal(qifRows[0].amount, 12.4);
+  equal(qifRows[0].category, "Food");
   equal(qifRows[1].error, "wrong_sign");
   rejects(() => parseFile(qif.slice(0,-1), "qif", {}));
   rejects(() => parseFile(qif + "\n!Type:Invst", "qif", {}));
@@ -53,6 +63,14 @@ try {
   rejects(() => parseFile('<!DOCTYPE test>' + xml, "ofx", {}));
   rejects(() => parseFile(xml.replace("<BANKTRANLIST>", "<BANKTRANLIST><UNKNOWN/>"), "ofx", {}));
   equal(parseFile(xml.replace("</STMTTRN>","<ORIGCURRENCY/></STMTTRN>"), "qfx", {}).records[0].error, "unsupported_record");
+  const withMemo = xml.replace("</STMTTRN>",
+    "<MEMO>Food</MEMO><CURRENCY><CURSYM>USD</CURSYM><CURRATE>1.0</CURRATE></CURRENCY></STMTTRN>");
+  const mappedMemo = (source, memoCategory) =>
+    mapRows(parseFile(source, "ofx", {}), {sign: "negative", decimal: ".", date: "ofx", memoCategory})[0];
+  equal(mappedMemo(withMemo, false).category, undefined);
+  equal(mappedMemo(withMemo, true).category, "Food");
+  equal(mappedMemo(withMemo.replace("<CURSYM>USD", "<CURSYM>EUR"), true).error, "unsupported_record");
+  equal(mappedMemo(withMemo.replace("<CURRATE>1.0", "<CURRATE>1.1"), true).error, "unsupported_record");
   const root = document.querySelector("#workflow");
   const node = (tag, label = "") => Object.assign(document.createElement(tag), {textContent: label});
   const context = {
@@ -76,6 +94,42 @@ try {
       return wrapper;
     }
   };
+  let committed;
+  const submit = () => root.querySelector("form").onsubmit(new Event("submit"));
+  await workflow({...context, route: "data/import",
+    lookup: async resource => resource === "expense-categories" ? [["3", "Food"], ["8", "Other"]] : [["1", resource]],
+    options: (entries, prompt) => {
+      const select = node("select");
+      select.add(new Option(prompt, ""));
+      for (const [id, label] of entries) select.add(new Option(label, id));
+      return select;
+    },
+    request: async (route, method, payload) => {
+      if (route === "import/preview") return {token: "test", rows: payload.rows};
+      committed = payload;
+      return {imported: 3, skipped: 1, failed: 0};
+    }
+  });
+  const upload = new DataTransfer();
+  upload.items.add(new File(["name,date,amount,category\nA,2024-02-28,1,Food\nB,2024-02-29,2,Travel\n" +
+    "C,2024-02-29,3,Utilities\nD,2024-02-29,4,Skipped\n"], "expenses.csv"));
+  root.querySelector('input[type="file"]').files = upload.files;
+  await submit();
+  root.querySelector('[name="id_account"]').value = "1";
+  root.querySelector('[name="id_currency"]').value = "1";
+  await submit();
+  await submit();
+  equal(committed, undefined);
+  equal(root.querySelector(".error").textContent, "choose_category");
+  Array.from(root.querySelectorAll("button")).find(button => button.textContent === "automap_categories").click();
+  const pickers = root.querySelectorAll("tbody select");
+  equal(Array.from(pickers, picker => picker.value).join(","), "3,source,source,source");
+  pickers[1].value = "8";
+  root.querySelectorAll("tbody input")[3].checked = false;
+  await submit();
+  equal(JSON.stringify(committed), JSON.stringify({token: "test", confirm: true,
+    rows: [{index: 0, id_category: 3}, {index: 1, id_category: 8}, {index: 2, use_source_category: true}]}));
+  root.replaceChildren();
   await workflow({...context, route: "data/export"});
   equal(root.querySelectorAll('select[name="file_format"] option[value="qfx"]').length, 1);
   equal(root.querySelectorAll('select[name="file_format"] option[value="ofx"]').length, 1);
