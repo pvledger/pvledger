@@ -139,6 +139,7 @@ if(PVLEDGER_STATIC)
     COMMAND ${CMAKE_COMMAND} -DBINARY=$<TARGET_FILE:pvledger> -DREADELF=${PVL_READELF}
             -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyStatic.cmake)
 endif()
+include(cmake/Sbom.cmake)
 install(TARGETS pvledger RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT PVLedger)
 install(DIRECTORY templates js lang themes DESTINATION ${CMAKE_INSTALL_DATADIR}/pvledger COMPONENT PVLedger)
 install(FILES db/pvledger.sql DESTINATION ${CMAKE_INSTALL_DATADIR}/pvledger/db COMPONENT PVLedger)

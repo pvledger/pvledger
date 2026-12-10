@@ -1,5 +1,6 @@
 """Inspect and extract all nFPM artifacts without installing them on the host."""
 import io
+import json
 from pathlib import Path
 import re
 import shutil
@@ -16,6 +17,7 @@ required = {
     "opt/pvledger/share/pvledger/licenses/miniz.txt",
     "opt/pvledger/share/pvledger/db/pvledger.sql",
     "opt/pvledger/share/pvledger/db/migrations/0.7.3-to-0.7.4.sql",
+    "opt/pvledger/share/pvledger/pvledger.cdx.json",
     "opt/pvledger/share/pvledger/templates/setup.html",
     "opt/pvledger/share/pvledger/js/app.js", "opt/pvledger/share/pvledger/lang/en_US.yaml",
     "opt/pvledger/share/pvledger/themes/default/style.css",
@@ -59,6 +61,13 @@ for suffix in (".deb", ".rpm", ".pkg.tar.zst"):
             print("RPM header/script queries skipped: install rpm to enable them (required in CI).")
         files = {str(path.relative_to(root)) for path in root.rglob("*") if path.is_file()}
         assert required <= files, required - files
+        sbom = json.loads((root / "opt/pvledger/share/pvledger/pvledger.cdx.json").read_text())
+        assert (sbom["bomFormat"], sbom["specVersion"]) == ("CycloneDX", "1.6")
+        app = sbom["metadata"]["component"]
+        assert app["version"] == version
+        libraries = {component["bom-ref"] for component in sbom["components"]}
+        assert libraries == set(sbom["dependencies"][0]["dependsOn"])
+        assert sbom["dependencies"][0]["ref"] == app["bom-ref"]
         assert not any(path.endswith((".a", ".hpp", ".sqlite", ".db")) for path in files)
         assert not (root / "opt/pvledger/var").exists(), "User state must never be in the payload"
         assert (root / "etc/init.d/pvledger").stat().st_mode & 0o111

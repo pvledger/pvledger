@@ -51,6 +51,8 @@ cmake --build build --parallel
 
 Use `-DPVLEDGER_STATIC=OFF` for a dynamically linked development build. The build guide covers dependency installation, native `.deb`, `.rpm`, and Arch packages, and Windows build commands. [Build and installation guide](docs/doc/en/build.rst)
 
+The build produces `build/pvledger.cdx.json`, a CycloneDX 1.6 SBOM with the direct library dependencies resolved by CMake. The `pvledger-sbom` target generates the file on its own. Native packages and the Docker image carry it under `share/pvledger` alongside the application assets.
+
 ### Run on Linux
 
 From the repository root, start the executable with the example configuration.
