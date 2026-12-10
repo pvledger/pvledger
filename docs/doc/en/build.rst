@@ -29,6 +29,11 @@ For a dynamic development build, configure with ``-DPVLEDGER_STATIC=OFF``.
 The static build verifies that the final ELF has no interpreter or shared-library
 dependencies.
 
+The build generates ``build/pvledger.cdx.json``, a CycloneDX 1.6 software bill
+of materials for the application's direct library dependencies. Build the
+``pvledger-sbom`` target to generate the file on its own. Linux packages, the
+Windows installer, and the Docker image include it under ``share/pvledger/``.
+
 Open `http://127.0.0.1:8080/setup <http://127.0.0.1:8080/setup>`_ and follow
 :doc:`guide`. The sample configuration creates its database in
 ``src/config/data/``. For a manual installation, run
@@ -109,7 +114,7 @@ Windows builds
 
 Both toolchains build ``pvledger.exe`` and ``pvledger-win-helper.exe``. The
 ``package-windows`` target stages these binaries and the runtime assets,
-then creates ``build/windows/packages/pvledger-0.1.5-windows-x64-setup.exe``.
+then creates ``build/windows/packages/pvledger-0.1.6-windows-x64-setup.exe``.
 Install NSIS 3.x on the build machine. CMake searches common Windows locations
 and ``PATH``. Use ``-DPVLEDGER_MAKENSIS=/path/to/makensis`` to override it.
 

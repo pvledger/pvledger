@@ -1,13 +1,13 @@
 # PVLedger — Web Application Specification
 
-**Document version:** v0.22\
+**Document version:** v0.24\
 **Date:** 2026-12-10\
 **Product:** PVLedger  
-**Application release:** 0.1.5 (released 2026-12-07)\
+**Application release:** 0.1.6 (released 2026-12-10)\
 **Slogan:** “Manage your finances privately”\
 **Database reference:** SQLite schema v0.7.4. [Database specification](pvledger_database_spec.md)\
 **Target release:** v1 (SQLite-first)  
-**Scope of this revision:** Expense and income lists, planned expenses, expense comparison, and recurring forecasts.
+**Scope of this revision:** Application release 0.1.6.
 
 > **Reading guide:** **Required** means supplied by the project owner or established in the attached database specification. **Proposed** is a starting implementation choice that may be changed. **Later** means explicitly deferred or not yet specified. The database specification and its source SQL govern the *existing* schema; this document must not be read as permission to modify it silently.
 
@@ -727,7 +727,7 @@ The browser UI should use a versioned, same-origin API prefix `/api/v1`. This is
 | Expenses | `/api/v1/expenses` | CRUD |
 | Expense categories | `/api/v1/expense-categories` | CRUD |
 | Planned expenses | `/api/v1/planned-expenses` | CRUD and validated status changes |
-| Recurring expenses | `/api/v1/recurring-expenses` | CRUD for annual expenses used in both forecasts |
+| Recurring expenses | `/api/v1/recurring-expenses` | CRUD for calendar schedules with 1-, 3-, 6- or 12-month intervals used in both forecasts |
 | Actual income | `/api/v1/income`, `/api/v1/income/{id}` | Account-scoped CRUD for actual income |
 | Planned income | `/api/v1/planned-income`, `/api/v1/planned-income/{id}` | Account-scoped CRUD for planned income |
 | Debts | `/api/v1/debts` | CRUD |
@@ -922,6 +922,7 @@ The root `Dockerfile` and `docker-compose.yaml` are **part of the project struct
 - Copy/install `templates/`, `js/`, `lang/`, `themes/` and example config into documented runtime locations; preserve the ability to override applicable paths through `config.yaml`.
 - Configure CTest (or equivalent) with unit/integration test targets.
 - Keep third-party dependency retrieval reproducible; avoid unpinned downloads in production build scripts.
+- Generate `pvledger.cdx.json` in the CMake build directory as a CycloneDX 1.6 software bill of materials (SBOM). The `pvledger-sbom` target can generate the file on its own. Record the application version, target operating system, and the direct Oat++, yaml-cpp, SQLite, OpenSSL, JsonCpp and miniz dependencies, with resolved versions where available. Mark the inventory incomplete because it covers direct libraries only.
 - **Native build is the primary supported workflow; Docker must remain optional.**
 - Default native installation prefix is `/opt/pvledger`. The `PVLedger` install component includes only the app, runtime assets, examples, service templates and licenses, excluding dependency headers/static archives.
 - Provide optional `packages`, `package-deb`, `package-rpm` and `package-archlinux` targets. Resolve nFPM only when packaging is requested; regular builds must not require it.
@@ -949,6 +950,7 @@ These commands are implemented by the repository's `CMakeLists.txt`.
 ### 13.6 Optional Docker build and deployment
 
 - **`Dockerfile`** must define how to build and package the **statically linked** `pvledger` core executable and its required runtime assets. A multi-stage CMake build is recommended to keep the runtime image smaller.
+- Include `pvledger.cdx.json` alongside the runtime assets under `/usr/local/share/pvledger`.
 - **`docker-compose.yaml`** must define a PVLedger service that can build from the root `Dockerfile` and optionally mount a `config.yaml`, the SQLite database location and other configurable asset directories as needed.
 - Persistent SQLite data and local configuration must survive container replacement. Avoid baking real user data or secrets into images.
 - The application still uses `pvledger -c <path>` inside the container; port mappings must be consistent with the configured application port and chosen bind address.
@@ -968,7 +970,7 @@ The exact service configuration, image base, volume mappings, listening address,
 
 - **Required formats/tool:** nFPM produces `.deb`, `.rpm` and Zstandard-compressed Arch `.pkg.tar.zst` packages from the built app. The initial target is static Linux x86-64, mapped to Debian `amd64` and RPM/Arch `x86_64`. Package version follows `PROJECT_VERSION`; `PVLEDGER_PACKAGE_RELEASE` controls the package revision.
 - **Build contract:** configure with `-DCMAKE_INSTALL_PREFIX=/opt/pvledger -DPVLEDGER_STATIC=ON`, then run `cmake --build build --target packages`. Individual format targets are also available. Staging/output stay under the build directory, require no root, and exclude source fixtures, runtime databases and development dependencies. Reject incompatible prefixes, layouts, platforms and non-static executables before packaging.
-- **Layout:** executable `/opt/pvledger/bin/pvledger`; templates, JS, locales, themes, plugins, initial SQL and licenses `/opt/pvledger/share/pvledger`; generated examples and service templates `/opt/pvledger/share/doc/PVLedger`. Only service-manager integration files reside outside `/opt/pvledger`: `/etc/init.d/pvledger` and `/usr/lib/systemd/system/pvledger.service`.
+- **Layout:** executable `/opt/pvledger/bin/pvledger`; templates, JS, locales, themes, plugins, initial SQL, licenses and `pvledger.cdx.json` under `/opt/pvledger/share/pvledger`; generated examples and service templates under `/opt/pvledger/share/doc/PVLedger`. Only service-manager integration files reside outside `/opt/pvledger`: `/etc/init.d/pvledger` and `/usr/lib/systemd/system/pvledger.service`.
 - **Account/state:** package hooks create the system account/group `pvledger` and mode-0700 `/opt/pvledger/var`. Both services run as that account with configuration `/opt/pvledger/var/config.yaml`; a fresh instance stores SQLite at `/opt/pvledger/var/data/pvledger.sqlite`. The application creates the configuration during setup. Immutable packaged files remain root-owned. Package contents never include the mutable configuration or database.
 - **SysV template:** include LSB and chkconfig metadata and start/stop/restart/force-reload/status commands. Use util-linux `setpriv` for privilege dropping and `flock` to serialize lifecycle actions. Keep PID/lock files in root-owned `/run/pvledger`, validate process executable and start time before signaling, handle repeated start/stop and stale PIDs, and use a bounded graceful SIGTERM shutdown. Log to `/opt/pvledger/var/pvledger.log`; operators configure rotation. Root-owned `/etc/default/pvledger` may override template settings.
 - **Current distributions:** supply a companion systemd unit so systemd hosts do not depend on SysV compatibility generators. Operators select one service manager. Artix OpenRC/runit/s6/dinit definitions are outside this revision; document manual SysV invocation and manager-specific integration needs.
@@ -985,7 +987,7 @@ Sphinx generates both editions under `docs/doc/_build/html/` with a language cho
 
 ### 13.9 Windows tray and NSIS deployment
 
-- **Build:** CMake builds `pvledger.exe` and the Win32 notification-area application `pvledger-win-helper.exe` for Windows 10 or 11 x64. Support Visual Studio 2022 natively and MinGW-w64 with POSIX threads on Linux. The `package-windows` target stages both executables, SQL, templates, scripts, translations, themes, plugins and licenses, then generates an NSIS installer.
+- **Build:** CMake builds `pvledger.exe` and the Win32 notification-area application `pvledger-win-helper.exe` for Windows 10 or 11 x64. Support Visual Studio 2022 natively and MinGW-w64 with POSIX threads on Linux. The `package-windows` target stages both executables and puts SQL, templates, scripts, translations, themes, plugins, licenses and the SBOM in `share/pvledger` before generating an NSIS installer.
 - **Launch:** The helper starts with a notification-area icon and the server stopped. **Open PVLedger** starts the server if needed and opens the actual HTTP listening address in the default browser when it is ready. The Start/Stop item follows the server's state. **About** shows the helper's release version. **Exit** closes the helper and stops its managed server. The helper requests graceful shutdown and bounds the wait for it.
 - **Configuration:** **Configuration** displays the YAML file in an editor. **Apply** validates and saves the edited YAML and keeps the window open. **OK** saves and closes it. **Cancel** discards changes since the last save. Configuration changes take effect on the next server start.
 - **Installation:** The elevated installer defaults to `C:\pvledger`. It grants the built-in Users group read and execute access to the installation, creates the **PVLedger** and **Uninstall PVLedger** Start menu entries, and registers uninstall with Windows. The helper and managed server run with the user's existing privileges.
@@ -1049,7 +1051,7 @@ Sphinx generates both editions under `docs/doc/_build/html/` with a language cho
 | Phase | Deliverables | Completion check |
 |---|---|---|
 | **M0 — Skeleton** | CMake project following `src/`, `src/headers/`, `templates/`, `js/` and `docs/spec/`; root `README.md`, optional-deployment `Dockerfile` and `docker-compose.yaml`; `pvledger` statically linked release executable, CLI, Oat++ server and tests | Native binary passes static-link check and clean-environment smoke test; Docker packaging can be validated separately |
-| **M1 — Storage & bootstrap** | YAML config, SQLite repo, 21-table v0.7.4 schema with posting/history triggers and one-time seed initialization, staged upgrades from v0.5 through v0.7.3 and singleton settings | Fresh setup and restart pass schema/integrity tests; no repeated fixed-ID seeds |
+| **M1 — Storage & bootstrap** | YAML config, SQLite repo, 21-table v0.7.4 schema with posting/history triggers and one-time seed initialization, staged upgrades from v0.5 through v0.7.4 and singleton settings | Fresh setup and restart pass schema/integrity tests; no repeated fixed-ID seeds |
 | **M2 — Localization & wizard** | YAML locale loader, setup UI, first admin, persisted locale/instance/theme/currency | End-to-end first-run works in at least one completed locale |
 | **M3 — Security & base UI** | Login/logout, sessions, roles, templating, **left vertical JS menu**, themes, shared database reference selectors | Role enforcement and lookup label/ID behavior validated on pages and API |
 | **M4 — Financial modules** | CRUD/forms for banks, accounts, expenses, categories, planned/recurring, debts and taxes; actual/planned income CRUD and status-aware forms; automatic capture and display of current and savings balance changes | Data validation, income required fields and dates, historical balance semantics and FK behaviors tested |
@@ -1187,3 +1189,5 @@ The schema and database specification are maintained in the repository. [SQLite 
 | v0.20 | 2026-12-07 | Specified per-entry import categories, source category auto-mapping, category creation on confirmation and CSV/OFX format handling. |
 | v0.21 | 2026-12-07 | Released application 0.1.5 with per-entry expense import categories and expanded CSV, OFX and QFX format support. |
 | v0.22 | 2026-12-10 | Specified schema v0.7.4, transaction list headers, planned vs. actual expenses and calendar recurrence intervals. |
+| v0.23 | 2026-12-10 | Specified CycloneDX 1.6 SBOM generation and inclusion in Linux packages, the Windows installer and the Docker image. |
+| v0.24 | 2026-12-10 | Released application 0.1.6 with expense comparison, calendar recurrence, transaction list controls, schema v0.7.4 and the packaged SBOM. |

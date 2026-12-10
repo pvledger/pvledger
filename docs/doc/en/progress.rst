@@ -1,6 +1,20 @@
 Project progress
 ================
 
+Version 0.1.6 (released 10 December 2026)
+--------------------------------------------------
+
+* Planned vs. actual expenses compares spending and plans by currency and
+  category over a selected period.
+* Recurring expenses repeat every month, quarter, six months, or year from a
+  selected start date and appear in both forecasts.
+* SQLite schema 0.7.4 adds optional income categories and requires planned
+  expense categories. The upgrade backs up the ledger, assigns existing planned
+  expenses to Uncategorized, and keeps existing recurring expenses annual.
+* Expense and income lists support sorting and filtering from the column headers.
+* The build generates a CycloneDX software bill of materials and includes it
+  in the Linux packages, Windows installer, and Docker image.
+
 Version 0.1.5 (released 7 December 2026)
 --------------------------------------------------
 

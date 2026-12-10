@@ -33,8 +33,13 @@ Accounts and entries
 #. Add a bank in **Reference data → Banks**.
 #. Create a current account in **Accounts → Current accounts**. Choose the
    bank, owner, currency and opening balance.
-#. Add a category under **Expenses → Expense categories**, then enter an
-   actual expense or income and check the resulting balance in **Dashboard**.
+#. Add an expense category under **Expenses → Expense categories**, then enter
+   an actual expense or income and check the resulting balance in **Dashboard**.
+
+Actual and planned expenses require an expense category. To categorize income,
+create a category under **Income → Income categories** and select it on an
+actual or planned income entry. Click an expense or income list header to sort
+by that column, or enter text in its filter and press Enter.
 
 Saving actual income credits the account. Saving an actual expense debits it in
 the account currency. Editing or deleting a posted entry changes the record
@@ -70,13 +75,20 @@ to the total and stay flat. Select a currency or a through date to narrow the
 view. **Total balance change** shows the sum of daily projected changes for each
 account and currency through the selected date, inclusive.
 
-To schedule an annual payment in both reports, add it under **Expenses → Recurring
-expenses** and choose a date with the payment's month and day. Both reports use
-the linked current account's currency. February 29 counts in leap years only.
+To schedule a payment in both forecasts, add it under **Expenses → Recurring
+expenses**. Pick the start date and choose an interval of 1, 3, 6, or 12 months.
+Both forecasts use the linked current account's currency. For intervals shorter
+than a year, a payment falls on the last day of a month when its scheduled day
+is absent. Annual February 29 payments fall in leap years.
 With the end date blank, the reports include all upcoming dated plans and one
 year of recurring expenses from tomorrow or the selected start date, whichever
 is later. The recurring period extends through the last dated plan if it falls
 later.
+
+**Planned vs. actual expenses** compares planned and actual expenses for the
+selected date range. It shows totals by currency and expense category and
+calculates variance as actual minus planned. The comparison includes plans
+with any status. Use the account and currency filters to narrow the results.
 
 **Fund distribution** compares recorded current and savings balances by
 currency. Negative balances extend to the left of zero. The table gives the

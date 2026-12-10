@@ -1,5 +1,13 @@
 # PVLedger changelog
 
+## 0.1.6 — Released 2026-12-10
+
+- Added **Reports → Planned vs. actual expenses** with planned amounts, actual amounts, and variance by currency and category for the selected period.
+- Added recurring expenses every 1, 3, 6, or 12 months from a calendar start date. Cash flow estimates and Projected balances use the selected schedule.
+- Added optional categories for actual and planned income and required categories for planned expenses. The SQLite 0.7.4 migration backs up the ledger, assigns existing planned expenses to **Uncategorized**, and keeps existing recurring expenses on annual schedules.
+- Added sorting and text filters to expense and income list headers, including sorting by category name where available.
+- Generate a CycloneDX 1.6 software bill of materials during the build and include it in Linux packages, the Windows installer, and the Docker image.
+
 ## 0.1.5 — Released 2026-12-07
 
 - Select expense categories per import row, or auto-map source labels and create missing categories when confirming the import.

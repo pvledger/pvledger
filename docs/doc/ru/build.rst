@@ -30,6 +30,11 @@ CMake использует подходящие установленные би�
 разработке укажите ``-DPVLEDGER_STATIC=OFF``. При статической сборке CMake
 проверяет, что итоговый ELF не требует загрузчика и разделяемых библиотек.
 
+При сборке создаётся ``build/pvledger.cdx.json`` со списком прямых библиотечных
+зависимостей приложения в формате CycloneDX 1.6 (SBOM). Чтобы создать только
+этот файл, соберите цель ``pvledger-sbom``. Пакеты Linux, установщик Windows
+и образ Docker включают его в каталог ``share/pvledger/``.
+
 Откройте `http://127.0.0.1:8080/setup <http://127.0.0.1:8080/setup>`_
 и следуйте :doc:`guide`. С конфигурацией из примера база создаётся в
 ``src/config/data/``. Для ручной установки выполните
@@ -111,7 +116,7 @@ Windows. Обновление и удаление сохраняют файлы 
 
 Цель CMake ``package-windows`` собирает ``pvledger.exe`` и
 ``pvledger-win-helper.exe``, упаковывает их и ресурсы приложения в
-``build/windows/packages/pvledger-0.1.5-windows-x64-setup.exe``.
+``build/windows/packages/pvledger-0.1.6-windows-x64-setup.exe``.
 На машине сборки требуется NSIS 3.x. CMake ищет ``makensis`` в типовых
 каталогах Windows и в ``PATH``. Другой путь можно передать параметром
 ``-DPVLEDGER_MAKENSIS=/path/to/makensis``.
