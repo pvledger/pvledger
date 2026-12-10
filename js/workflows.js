@@ -5,7 +5,7 @@ const datasets = new Map(Object.entries({
   "history/current": "current_history", "history/savings": "savings_history", expenses: "expenses",
   "planned-expenses": "planned_expenses", "recurring-expenses": "recurring_expenses", income: "income",
   "planned-income": "planned_income", debts: "debts", taxes: "taxes", banks: "banks",
-  "expense-categories": "categories", countries: "countries", currencies: "currencies"
+  "expense-categories": "categories", "income-categories": "income_categories", countries: "countries", currencies: "currencies"
 }));
 
 const exportFormats = {
@@ -28,6 +28,7 @@ export async function workflow(context) {
   const projection = route === "reports/balance-projection";
   const distribution = route === "reports/fund-distribution";
   const estimates = route === "reports/estimates";
+  const comparison = route === "reports/planned-vs-actual";
   const panel = (title) => {
     const form = node("form");
     form.className = "form-panel";
@@ -76,7 +77,7 @@ export async function workflow(context) {
   const selectRef = async (form, key, resource, required) => {
     const control = options(await lookup(resource), tr(required ? "choose_value" : "all_values"));
     control.required = required;
-    if (key === "id_currency" && defaultCurrency != null && !estimates && !projection && !distribution) {
+    if (key === "id_currency" && defaultCurrency != null && !estimates && !projection && !distribution && !comparison) {
       control.value = defaultCurrency;
       if (control.selectedIndex < 0) control.selectedIndex = 0;
     }
@@ -84,7 +85,7 @@ export async function workflow(context) {
   };
   const filterFields = async (form, dataset) => {
     const kind = dataset.split("/")[1] || "current";
-    const reference = ["banks", "countries", "currencies", "expense-categories"].includes(dataset);
+    const reference = ["banks", "countries", "currencies", "expense-categories", "income-categories"].includes(dataset);
     const controls = {};
     if (!reference) {
       controls.id_account = await selectRef(form, "id_account", "accounts/" + kind, false);
@@ -93,6 +94,14 @@ export async function workflow(context) {
     if (!reference && !dataset.startsWith("accounts/")) {
       controls.from = field(form, "from_date", dateInput());
       controls.to = field(form, "to_date", dateInput());
+      if (comparison) {
+        const now = new Date();
+        const start = now.toISOString().slice(0, 8) + "01";
+        const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
+        controls.from.value = start;
+        controls.to.value = end;
+        controls.from.required = controls.to.required = true;
+      }
     }
     if (["planned-income", "planned-expenses"].includes(dataset))
       controls.status = field(form, "status", statusOptions(tr("all_values")));
@@ -389,6 +398,14 @@ export async function workflow(context) {
       const title = balances ? rows[0].account + " · " + currency : currency;
       section.append(node("h2", title));
       result.append(section);
+      if (comparison) {
+        const displayRows = rows.map(row => ({
+          category: row.id_category === null ? tr("total") : row.category,
+          planned_expenses: row.planned, expenses: row.actual, expense_variance: row.variance
+        }));
+        section.append(table(displayRows, ["category", "planned_expenses", "expenses", "expense_variance"], route));
+        continue;
+      }
       if (projection) {
         const series = new Map();
         for (const row of rows) {

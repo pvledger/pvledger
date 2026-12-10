@@ -73,6 +73,8 @@ button.danger { background: var(--danger); border-color: var(--danger); }
 table { width: 100%; border-collapse: collapse; background: var(--surface); }
 td, th { text-align: start; border-bottom: 1px solid var(--line); padding: .65rem .85rem; }
 th { white-space: nowrap; background: var(--table-header); }
+.table-controls th input { display: block; width: 100%; min-width: 7rem; margin-top: .25rem; font-weight: normal; }
+.sort-column { padding: 0; min-height: 2rem; background: transparent; border: 0; color: var(--accent); font-weight: inherit; }
 .filters, .locale-form, .pagination { display: flex; flex-wrap: wrap; align-items: end; gap: .7rem; margin: 1rem 0; }
 .filters input { width: 10rem; }
 .editor { margin-top: 1rem; }

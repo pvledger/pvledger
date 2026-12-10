@@ -96,6 +96,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     return select;
   };
   const statusOptions = (prompt) => options([0, 1, 2, 3].map(code => [code, tr("statuses." + code)]), prompt);
+  const periodOptions = () => options([1, 3, 6, 12].map(months => [months, tr("periods." + months)]));
   const dateField = key => ["date", "billing_date", "from", "to"].includes(key);
   const calendarDay = (value) => {
     const seconds = Number(value);
@@ -114,25 +115,34 @@ document.addEventListener("DOMContentLoaded", async () => {
     if ((key === "day" || key === "date" || key === "billing_date") && Number.isSafeInteger(value) &&
         Math.abs(value) <= 8640000000000) {
       const date = new Date(value * 1000);
-      return key === "day" ? dayFormat.format(date) : timestampFormat.format(date) + " UTC";
+      return key === "day" || (key === "date" && route === "recurring-expenses")
+        ? dayFormat.format(date) : timestampFormat.format(date) + " UTC";
     }
     if (key === "status" && Number.isInteger(value) && value >= 0 && value <= 3)
       return tr("statuses." + value);
+    if (key === "period_months") return tr("periods." + value);
     if (typeof value === "number" && !key.startsWith("id") && key !== "status")
       return new Intl.NumberFormat(locale, {maximumFractionDigits: 10}).format(value);
     return String(value);
   };
-  const table = (rows, columns, route, detail = false) => {
-    if (!rows.length) return node("p", tr("empty"));
+  const columnLabel = (key, route) => {
+    if (key === "amount" && route === "accounts/credit") return tr("remaining_debt");
+    if (key === "amount" && route.endsWith("/history")) return tr("snapshot_balance");
+    if (key === "date" && route === "recurring-expenses") return tr("start_date");
+    return tr(key);
+  };
+  const table = (rows, columns, route, detail = false, configureHeader) => {
+    if (!rows.length && !configureHeader) return node("p", tr("empty"));
     const wrapper = node("div");
     wrapper.className = "table-wrap";
     const grid = node("table");
     const head = grid.createTHead().insertRow();
     for (const key of columns) {
-      const label = key === "amount" && route === "accounts/credit" ? "remaining_debt"
-        : key === "amount" && route.endsWith("/history") ? "snapshot_balance" : key;
-      const cell = node("th", tr(label));
+      const label = columnLabel(key, route);
+      const cell = node("th");
       cell.scope = "col";
+      if (configureHeader) configureHeader(cell, key, label);
+      else cell.textContent = label;
       head.append(cell);
     }
     const body = grid.createTBody();
@@ -150,6 +160,51 @@ document.addEventListener("DOMContentLoaded", async () => {
   };
   const route = root.dataset.route;
   const query = new URLSearchParams(location.search);
+  const ledgerTable = (rows, columns, base) => {
+    const form = node("form");
+    form.className = "table-controls";
+    const sort = query.get("sort") ?? (base.includes("income") ? "-date" : "id");
+    const apply = (order) => {
+      const params = new URLSearchParams(query);
+      params.delete("page");
+      if (order) params.set("sort", order);
+      for (const [key, value] of new FormData(form)) {
+        if (value) params.set(key, value);
+        else params.delete(key);
+      }
+      location.search = params.toString();
+    };
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      apply();
+    });
+    form.append(table(rows, columns, base, true, (cell, key, label) => {
+      const ascending = sort === key;
+      const descending = sort === "-" + key;
+      const button = node("button", label);
+      button.type = "button";
+      button.className = "sort-column";
+      if (ascending || descending) {
+        cell.setAttribute("aria-sort", ascending ? "ascending" : "descending");
+        const arrow = node("span", ascending ? " ↑" : " ↓");
+        arrow.setAttribute("aria-hidden", "true");
+        button.append(arrow);
+      }
+      button.onclick = () => apply(ascending ? "-" + key : key);
+      const input = node("input");
+      input.type = "search";
+      input.name = "filter_" + key;
+      input.value = query.get(input.name) || "";
+      input.setAttribute("aria-label", tr("filter_column") + " · " + label);
+      if (key === "date") input.placeholder = "YYYY-MM-DD";
+      cell.append(button, input);
+    }));
+    const applyButton = node("button", tr("filter"));
+    applyButton.type = "submit";
+    form.append(applyButton);
+    if (!rows.length) form.append(node("p", tr("empty")));
+    return form;
+  };
   const pageLinks = (output) => {
     if (output.total <= output.page_size) return;
     const panel = node("div");
@@ -183,9 +238,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     form.append(button);
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      const params = new URLSearchParams();
+      const params = new URLSearchParams(query);
+      params.delete("page");
       for (const [key, value] of new FormData(form)) {
         if (value) params.set(key, dateField(key) ? unixTime(form.elements.namedItem(key), key === "to") : value);
+        else params.delete(key);
       }
       location.search = params.toString();
     });
@@ -202,11 +259,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     for (const field of fields) {
       const name = field.name;
       if (name === "id" || name === "is_admin" || (name === "id_user" && actor.id_role !== 1)) continue;
-      const label = node("label", tr(name));
+      const label = node("label", columnLabel(name, base));
       let input;
       if (field.resource) input = options(referenceLabels.get(name));
       else if (dateField(name)) input = dateInput();
       else if (name === "status") input = statusOptions();
+      else if (name === "period_months") input = periodOptions();
       else input = node("input");
       input.name = name;
       input.required = Boolean(field.notnull || name === "username" || (!id && name === "password"));
@@ -229,6 +287,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         input.value = legacy.value;
       } else if (name !== "password" && current != null) input.value = current;
       else if (!row && name === "id_currency" && actor.default_currency != null) input.value = actor.default_currency;
+      else if (!row && name === "period_months") input.value = field.dflt_value ?? "";
       values.set(name, {field, input, initial: input.value});
       label.append(input);
       form.append(label);
@@ -248,7 +307,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (id && value === initial && (dateField(name) || name === "status" || (tracksBalance && name === "amount"))) continue;
         if (value === "") payload[name] = null;
         else if (dateField(name)) payload[name] = unixTime(input);
-        else if (name === "status") payload[name] = Number(value);
+        else if (name === "status" || name === "period_months") payload[name] = Number(value);
         else if (field.type === "TEXT" || field.type === "INTEGER") payload[name] = value;
         else payload[name] = Number(value);
       }
@@ -348,7 +407,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!detail) {
       if (base === "income") root.append(filters(["id_account", "from", "to"]));
       if (base === "planned-income") root.append(filters(["id_account", "from", "to", "status"]));
-      root.append(table(output.items, columns, base, true));
+      if (["expenses", "planned-expenses", "recurring-expenses", "income", "planned-income"].includes(base)) {
+        if (!output.items.length) columns.push(["expenses", "planned-expenses"].includes(base) ? "currency" : "account_currency");
+        root.append(ledgerTable(output.items, columns, base));
+      } else root.append(table(output.items, columns, base, true));
       pageLinks(output);
       if (output.writable) {
         const details = node("details");

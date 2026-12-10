@@ -15,6 +15,7 @@ required = {
     "opt/pvledger/bin/pvledger", "opt/pvledger/share/pvledger/LICENSE",
     "opt/pvledger/share/pvledger/licenses/miniz.txt",
     "opt/pvledger/share/pvledger/db/pvledger.sql",
+    "opt/pvledger/share/pvledger/db/migrations/0.7.3-to-0.7.4.sql",
     "opt/pvledger/share/pvledger/templates/setup.html",
     "opt/pvledger/share/pvledger/js/app.js", "opt/pvledger/share/pvledger/lang/en_US.yaml",
     "opt/pvledger/share/pvledger/themes/default/style.css",

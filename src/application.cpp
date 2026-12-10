@@ -18,6 +18,7 @@ const std::vector<Resource> resources = {
     {"accounts/credit", "pvl_accounts_credit", "credit_accounts", Resource::Write, "id_user"},
     {"income", "pvl_income", "income", Resource::Write, "id_account"},
     {"planned-income", "pvl_income_planned", "planned_income", Resource::Write, "id_account"},
+    {"income-categories", "pvl_income_categories", "income_categories", Resource::Write},
     {"expenses", "pvl_expenses", "expenses", Resource::Write, "id_account"},
     {"planned-expenses", "pvl_expenses_planned", "planned_expenses", Resource::Write, "id_account"},
     {"recurring-expenses", "pvl_expenses_recurring", "recurring_expenses", Resource::Write, "id_account"},
@@ -37,6 +38,7 @@ constexpr const char* loanCalculatorId = "loan_calculator";
 constexpr const char* weeklyEstimatesId = "weekly_estimates";
 constexpr std::pair<const char*, const char*> reportPages[] = {
     {"/reports/expense-categories", "expense_breakdown"},
+    {"/reports/planned-vs-actual", "planned_vs_actual"},
     {"/reports/spending", "spending_timeline"},
     {"/reports/estimates", "estimates"},
     {"/reports/balances", "balance_timeline"},
@@ -190,6 +192,7 @@ Value fields(Repository& store, const Resource& resource) {
     const auto relations = store.query(std::string("PRAGMA foreign_key_list(") + resource.table + ")");
     for (auto& field : list) {
         const auto name = field["name"].asString();
+        if (name == "date" && std::string(resource.route) == "recurring-expenses") field["notnull"] = 1;
         if (name == "id" || name == "is_admin") continue;
         for (const auto& relation : relations)
             if (relation["from"].asString() == name)
@@ -210,7 +213,8 @@ Value checkedField(const std::string& name, const Value& value, const Value& fie
         const auto n = number(value);
         if ((starts(name, "id_") && n < 1) ||
             (name == "id_role" && n > 3) ||
-            (name == "status" && (n < 0 || n > 3)))
+            (name == "status" && (n < 0 || n > 3)) ||
+            (name == "period_months" && n != 1 && n != 3 && n != 6 && n != 12))
             throw Error(422, "invalid_input");
         if (name == "date" || name == "billing_date") checkTime(n);
         return Json::Int64(n);
@@ -230,16 +234,32 @@ Value checkedField(const std::string& name, const Value& value, const Value& fie
     return text;
 }
 
-std::string availableColumns(const Resource& resource) {
+std::pair<std::string, std::string> displayCurrency(const Resource& resource) {
     const std::string table = resource.table;
-    if (table == "pvl_users")
-        return "id,username,firstname,lastname,displayname,id_role";
+    const std::string label = "SELECT COALESCE(iso,name) FROM pvl_currencies WHERE id=";
     if (std::string(resource.owner) == "id_user" || table == "pvl_expenses" || table == "pvl_expenses_planned")
-        return "*,(SELECT COALESCE(iso,name) FROM pvl_currencies WHERE id=pvl_entry.id_currency) AS currency";
+        return {"currency", "(" + label + "pvl_entry.id_currency)"};
     if (std::string(resource.owner) == "id_account")
-        return "*,(SELECT COALESCE(iso,name) FROM pvl_currencies WHERE id=(SELECT a.id_currency FROM pvl_accounts_current a "
-               "WHERE a.id=pvl_entry.id_account)) AS account_currency";
-    return "*";
+        return {"account_currency", "(" + label + "(SELECT a.id_currency FROM pvl_accounts_current a "
+                "WHERE a.id=pvl_entry.id_account))"};
+    return {};
+}
+
+std::string columnExpression(const Value& schema, const std::string& key,
+                             const std::pair<std::string, std::string>& currency, bool labels) {
+    if (labels && !currency.first.empty() && key == currency.first) return currency.second;
+    for (const auto& field : schema) {
+        if (field["name"].asString() != key || key == "password" || key == "is_admin") continue;
+        const auto column = "pvl_entry." + key;
+        if (labels && field.isMember("resource")) {
+            for (const auto& target : resources)
+                if (field["resource"].asString() == target.route)
+                    return "(SELECT " + labelFor(target.table, "ref") + " FROM " + target.table +
+                           " ref WHERE ref.id=" + column + ")";
+        }
+        return column;
+    }
+    throw Error(422, "invalid_input");
 }
 
 Value browse(Repository& store, const Resource& resource, const Request& request, int role, Json::Int64 user,
@@ -248,6 +268,9 @@ Value browse(Repository& store, const Resource& resource, const Request& request
     std::vector<std::string> filters{ownerWhere(resource, role, user)};
     std::vector<Value> arguments;
     const auto schema = fields(store, resource);
+    const auto currency = displayCurrency(resource);
+    const bool ledgerList = table == "pvl_expenses" || table == "pvl_expenses_planned" ||
+                            table == "pvl_expenses_recurring" || table == "pvl_income" || table == "pvl_income_planned";
     if (id) { filters.emplace_back("id=?"); arguments.emplace_back(id); }
     std::string ordering = "id";
     Json::Int64 page = 1;
@@ -269,11 +292,25 @@ Value browse(Repository& store, const Resource& resource, const Request& request
             filters.push_back(expression);
             arguments.emplace_back(value);
         }
+        for (const auto& [parameter, value] : request.query) {
+            if (!starts(parameter, "filter_")) continue;
+            if (!ledgerList) throw Error(422, "invalid_input");
+            const auto term = decode(value);
+            if (term.size() > 4096) throw Error(422, "invalid_input");
+            const auto key = parameter.substr(7);
+            auto expression = columnExpression(schema, key, currency, true);
+            if (term.empty()) continue;
+            if (key == "date")
+                expression = "strftime('%Y-%m-%d %H:%M:%S'," + expression + ",'unixepoch')||' '||" +
+                             expression;
+            filters.push_back("instr(lower(CAST(" + expression + " AS TEXT)),lower(?))>0");
+            arguments.emplace_back(term);
+        }
         if (const auto sort = request.query.find("sort"); sort != request.query.end()) {
             const bool descending = starts(sort->second, "-");
             const auto column = descending ? sort->second.substr(1) : sort->second;
-            if (!has(column) || column == "password" || column == "is_admin") throw Error(422, "invalid_input");
-            ordering = column + (descending ? " DESC" : " ASC");
+            ordering = columnExpression(schema, column, currency, ledgerList) +
+                       (ledgerList ? " COLLATE NOCASE" : "") + (descending ? " DESC" : " ASC");
         } else if (table == "pvl_income" || table == "pvl_income_planned") ordering = "date DESC";
         page = queryInt(request, "page", 1);
         size = queryInt(request, "page_size", 50);
@@ -284,7 +321,9 @@ Value browse(Repository& store, const Resource& resource, const Request& request
     const auto count = id ? Value{} : single(store.query("SELECT count(*) AS count" + from + condition, arguments))["count"];
     arguments.emplace_back(size);
     arguments.emplace_back((page - 1) * size);
-    auto rows = store.query("SELECT " + availableColumns(resource) + from + condition +
+    std::string columns = table == "pvl_users" ? "id,username,firstname,lastname,displayname,id_role" : "*";
+    if (!currency.first.empty()) columns += "," + currency.second + " AS " + currency.first;
+    auto rows = store.query("SELECT " + columns + from + condition +
                             " ORDER BY " + ordering + ",id LIMIT ? OFFSET ?", arguments);
     if (id) return single(rows);
     Value result;
@@ -347,7 +386,13 @@ Value writeResource(Repository& db, const Resource& resource, const Request& req
         if (!keys.empty()) { keys += ','; placeholders += ','; }
         keys += create ? name : name + "=?";
         placeholders += '?';
-        arguments.push_back(checkedField(name, input[name], *field));
+        auto value = checkedField(name, input[name], *field);
+        if (table == "pvl_expenses_recurring" && name == "date") {
+            const auto seconds = value.asInt64();
+            const auto remainder = seconds % 86400;
+            value = Json::Int64(seconds - remainder - (remainder < 0 ? 86400 : 0));
+        }
+        arguments.push_back(std::move(value));
     }
     if (create) id = db.execute("INSERT INTO " + table + " (" + keys + ") VALUES (" + placeholders + ")", arguments);
     else {

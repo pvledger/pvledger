@@ -94,6 +94,10 @@ public:
             const auto value = incoming->getQueryParameter(oatpp::String(key));
             if (value) request.query.emplace(key, *value);
         }
+        for (const auto& [name, value] : incoming->getQueryParameters().getAll()) {
+            const auto key = standard(name.toString());
+            if (key.compare(0, 7, "filter_") == 0) request.query.emplace(key, standard(value.toString()));
+        }
         // The local API accepts fixed-length request bodies only.
         const auto length = standard(incoming->getHeader("Content-Length"));
         if (incoming->getHeader("Transfer-Encoding"))

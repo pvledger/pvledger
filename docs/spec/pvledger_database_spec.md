@@ -1,18 +1,20 @@
-# PVLedger — Database Specification (v0.7.3)
+# PVLedger — Database Specification (v0.7.4)
 
 **Source:** [SQLite schema](../../db/pvledger.sql). The SQLite implementation uses four triggers for balance posting and history.
 
-> **Schema contract:** v0.7.3 removes actual-income status and retains the four posting and history triggers introduced in v0.7.2. Startup takes a backup and preserves existing financial entries, balances, history and reference seeds.
+Schema v0.7.4 requires expense categories on planned expenses, adds optional income categories and stores recurrence intervals. Startup backs up existing ledgers before upgrading them.
 
-## 1. Overview and changes from v0.7
+## 1. Overview
 
-**20 tables · 118 columns · 26 foreign keys · 1 explicit secondary index · 4 triggers · 430 default rows.**
+**21 tables · 125 columns · 29 foreign keys · 1 explicit secondary index · 4 triggers · 430 default rows.**
 
 | Change | Current contract |
 |---|---|
 | Actual income date | `pvl_income.date INTEGER NOT NULL`: Unix timestamp for the income event (UTC epoch seconds by application convention). |
 | Planned income date | `pvl_income_planned.date INTEGER NOT NULL`: Unix timestamp for the expected/planned income event (UTC epoch seconds by application convention). |
-| Existing schema | All other columns across 20 tables, existing constraints, relationships, indexes and 430 reference rows are unchanged. |
+| Planned expense category | `pvl_expenses_planned.id_category` is required and references the expense category catalog. |
+| Income categories | `pvl_income_categories` supplies optional category references for actual and planned income. |
+| Recurrence | `pvl_expenses_recurring.date` is the UTC start date. `period_months` is 1, 3, 6 or 12. |
 | Current account history | `pvl_account_history_current.id_account` corrected to **NOT NULL**; its `date` and `amount` remain required. |
 | Savings account history | No change: `id_account`, `date`, and `amount` are all required. |
 | Schema initialization | Removed prior `DROP TABLE IF EXISTS` statements; `CREATE TABLE IF NOT EXISTS` remains. Re-running 430 fixed-ID seed INSERTs is **not** idempotent. |
@@ -27,15 +29,15 @@
 ### 1.1 Storage and invariant rules
 
 - **Unix time:** All `date` and `billing_date` columns use `INTEGER` (UTC epoch seconds by application convention). Both income `date` columns and both account-history `date` columns are **NOT NULL**; earlier date/billing-date fields retain their original nullability. SQLite column affinity alone does not guarantee timestamp units.
-- **Application status/flag codes:** integer-coded values are handled in application logic; no `CHECK` constraints were added. Planned income requires an integer status and planned expenses allow NULL. Both use the same application mapping.
+- Planned income requires an integer status and planned expenses allow NULL. Both use the same application status mapping.
 - **Money:** the two historical `amount` columns and both new income `amount` columns are **NOT NULL REAL**; earlier financial `amount` columns retain their original nullable `REAL` definitions. Decimal precision is a separate future design decision.
 - **Password:** `pvl_users.password` is nullable `TEXT`. The application is to store a 64-character lowercase or uppercase hex SHA-256 digest; the schema does not validate format. **Security caveat:** SHA-256 alone is too fast for password hashing; a salted password KDF such as Argon2id is recommended for production.
 - **Singleton settings:** the app creates and maintains one `pvl_settings` record after first run. The database does not prevent multiple rows, and the source provides no settings row.
-- **Foreign keys:** 25 required and 1 optional (`pvl_settings.default_currency`). Enable `PRAGMA foreign_keys=ON` for every SQLite application connection. All FK update/delete actions are `NO ACTION`.
+- Enable `PRAGMA foreign_keys=ON` for every SQLite application connection. Of 29 foreign keys, 26 are required and three are optional. The optional links are the default currency and the two income category references. All update and delete actions use `NO ACTION`.
 
 ## 2. Database relationships
 
-All 26 relationships below are declared in the SQL. A required FK means each child row needs a parent when foreign keys are enabled; the parent may still have zero children.
+SQLite declares the following 29 relationships. Each row with a required foreign key needs a parent when foreign keys are enabled.
 
 ```mermaid
 erDiagram
@@ -58,9 +60,12 @@ erDiagram
     pvl_accounts_current ||--o{ pvl_expenses : "id_account"
     pvl_currencies ||--o{ pvl_expenses_planned : "id_currency"
     pvl_accounts_current ||--o{ pvl_expenses_planned : "id_account"
+    pvl_expenses_categories ||--o{ pvl_expenses_planned : "id_category"
     pvl_accounts_current ||--o{ pvl_expenses_recurring : "id_account"
     pvl_accounts_current ||--o{ pvl_income : "id_account"
     pvl_accounts_current ||--o{ pvl_income_planned : "id_account"
+    pvl_income_categories o|--o{ pvl_income : "id_category"
+    pvl_income_categories o|--o{ pvl_income_planned : "id_category"
     pvl_expenses_categories ||--o{ pvl_expenses_recurring : "id_category"
     pvl_currencies o|--o{ pvl_settings : "default_currency"
     pvl_accounts_current ||--o{ pvl_taxes : "id_account"
@@ -88,10 +93,13 @@ erDiagram
 | `pvl_expenses.id_account` | `pvl_accounts_current.id` | Yes | NO ACTION / NO ACTION |
 | `pvl_expenses_planned.id_currency` | `pvl_currencies.id` | Yes | NO ACTION / NO ACTION |
 | `pvl_expenses_planned.id_account` | `pvl_accounts_current.id` | Yes | NO ACTION / NO ACTION |
+| `pvl_expenses_planned.id_category` | `pvl_expenses_categories.id` | Yes | NO ACTION / NO ACTION |
 | `pvl_expenses_recurring.id_account` | `pvl_accounts_current.id` | Yes | NO ACTION / NO ACTION |
 | `pvl_expenses_recurring.id_category` | `pvl_expenses_categories.id` | Yes | NO ACTION / NO ACTION |
 | `pvl_income.id_account` | `pvl_accounts_current.id` | Yes | NO ACTION / NO ACTION |
 | `pvl_income_planned.id_account` | `pvl_accounts_current.id` | Yes | NO ACTION / NO ACTION |
+| `pvl_income.id_category` | `pvl_income_categories.id` | No | NO ACTION / NO ACTION |
+| `pvl_income_planned.id_category` | `pvl_income_categories.id` | No | NO ACTION / NO ACTION |
 | `pvl_settings.default_currency` | `pvl_currencies.id` | No | NO ACTION / NO ACTION |
 | `pvl_taxes.id_account` | `pvl_accounts_current.id` | Yes | NO ACTION / NO ACTION |
 | `pvl_users.id_role` | `pvl_user_roles.id` | Yes | NO ACTION / NO ACTION |
@@ -267,7 +275,7 @@ Table `description` metadata is editable and **not** an extra database column. P
 
 ### 3.11 `pvl_expenses_categories`
 
-**description:** Reference catalog of categories for ordinary and recurring expenses.
+The shared reference catalog for actual, planned and recurring expenses.
 
 **description status:** inferred; editable.
 
@@ -279,7 +287,7 @@ Table `description` metadata is editable and **not** an extra database column. P
 
 ### 3.12 `pvl_expenses_planned`
 
-**description:** Planned expense records assigned to a required current account and currency, with an optional integer status code.
+Planned expense records require a current account, a currency and an expense category. Status is optional.
 
 **description status:** inferred; editable.
 
@@ -293,13 +301,14 @@ Table `description` metadata is editable and **not** an extra database column. P
 | `date` | `INTEGER` | YES | — | Unix timestamp of the scheduled planned expense date. |
 | `status` | `INTEGER` | YES | — | Processing status code: 0=Planned; 1=Processed; 2=Processed with changes; 3=Declined. NULL is allowed by the SQL schema. |
 | `id_currency` | `INTEGER` | NO | NOT NULL; FK → `pvl_currencies.id` | Required currency reference. |
+| `id_category` | `INTEGER` | NO | NOT NULL, FK → `pvl_expenses_categories.id` | Required expense category. |
 
 - Corrected spelling pvl_expenses_planned is present in the latest source SQL. Earlier historical SQL used pvl_expenses_planed.
 - Application status values: 0 Planned; 1 Processed; 2 Processed with changes; 3 Declined. SQL has no CHECK constraint and permits NULL.
 
 ### 3.13 `pvl_expenses_recurring`
 
-**description:** Annual expense records linked to a required expense category and current account. The reporting schedule is an application convention.
+Recurring expense schedules belong to an expense category and a current account.
 
 **description status:** application convention.
 
@@ -311,9 +320,10 @@ Table `description` metadata is editable and **not** an extra database column. P
 | `id_category` | `INTEGER` | NO | NOT NULL; FK → `pvl_expenses_categories.id` | Required expense-category reference. |
 | `id_account` | `INTEGER` | NO | NOT NULL; FK → `pvl_accounts_current.id` | Required current-account reference. |
 | `amount` | `REAL` | YES | — | Signed recurring amount in the linked current account's currency. |
-| `date` | `INTEGER` | YES | — | Unix timestamp whose UTC month and day give the annual date used in forecasts. |
+| `date` | `INTEGER` | YES | Required when creating a schedule in the app | UTC midnight of the full calendar start date in epoch seconds. Legacy records with no valid date retain NULL. |
+| `period_months` | `INTEGER` | NO | NOT NULL, DEFAULT 12, CHECK (period_months IN (1, 3, 6, 12)) | Calendar months between occurrences. |
 
-Forecasts use occurrences at UTC midnight, and February 29 occurs in leap years only. A valid date and finite numeric amount are required for a row to contribute. Forecasts leave the stored records and balances untouched.
+Forecasts count occurrences from the start date at UTC midnight. Subannual schedules use the last day in shorter months and return to the original day when it exists. Annual February 29 schedules occur in leap years. A valid date and finite numeric amount are required for a row to contribute.
 
 ### 3.14 `pvl_income`
 
@@ -329,6 +339,7 @@ Forecasts use occurrences at UTC midnight, and February 29 occurs in leap years 
 | `name` | `TEXT` | NO | NOT NULL | Required income record name or label. |
 | `description` | `TEXT` | YES | — | Optional details about the income record. |
 | `date` | `INTEGER` | NO | NOT NULL | Unix timestamp for the actual income event; UTC epoch seconds by application convention. |
+| `id_category` | `INTEGER` | YES | FK → `pvl_income_categories.id` | Optional income category. |
 
 **Constraints:** `id` is an autoincrementing primary key; `id_account` is required and references `pvl_accounts_current.id` (NO ACTION on update/delete). No additional unique or CHECK constraints.
 
@@ -350,11 +361,22 @@ Forecasts use occurrences at UTC midnight, and February 29 occurs in leap years 
 | `status` | `INTEGER` | NO | NOT NULL | Required application-defined integer planned-income status with the mapping in §4.2. |
 | `description` | `TEXT` | YES | — | Optional details about the planned income record. |
 | `date` | `INTEGER` | NO | NOT NULL | Unix timestamp for the planned income event; UTC epoch seconds by application convention. |
+| `id_category` | `INTEGER` | YES | FK → `pvl_income_categories.id` | Optional income category. |
 
 **Constraints:** `id` is an autoincrementing primary key; `id_account` is required and references `pvl_accounts_current.id` (NO ACTION on update/delete). No additional unique or CHECK constraints.
 
 **Not specified by the schema:** a separate currency field or a link between planned and actual income.
 
+
+### 3.15.1 `pvl_income_categories`
+
+The shared catalog for actual and planned income categories.
+
+| Column | SQLite type | Nullable | Keys / constraints | Description |
+|---|---|---|---|---|
+| `id` | `INTEGER` | NO | PK, AUTOINCREMENT | Income category identifier. |
+| `name` | `TEXT` | NO | NOT NULL | Category name. |
+| `description` | `TEXT` | YES | — | Optional category details. |
 
 ### 3.16 `pvl_plugins`
 
@@ -1002,7 +1024,7 @@ All currency seed-row `description` values are SQL `NULL`.
 - [ ] The country ISO code has no UNIQUE constraint, despite seeded values being distinct.
 - [ ] Imported country/currency names are preserved as supplied; multilingual name variants and special-purpose codes may need separate localization records.
 - [ ] SQLite requires PRAGMA foreign_keys=ON on application connections; FK ON DELETE/UPDATE actions default to NO ACTION.
-- [x] Use the UTC month and day in `pvl_expenses_recurring.date` for annual forecasts in the linked current account's currency.
+- [x] Calculate recurring expenses from the UTC calendar start date and interval in the linked account's currency.
 - [ ] Define any future automated planned-income status transitions.
 - [x] Both income tables have `date INTEGER NOT NULL`, storing Unix time.
 - [ ] Define whether `pvl_income.date` means received time or booking time, and whether `pvl_income_planned.date` means the expected deposit time or another scheduled event; confirm seconds vs milliseconds if application convention differs.
@@ -1011,7 +1033,7 @@ All currency seed-row `description` values are SQL `NULL`.
 
 ## 8. Validation and version history
 
-The JSON companion includes all 20 tables, 118 columns, 26 foreign keys, nullable flags, primary keys, the currency ISO index, the derived CREATE TABLE definitions, and all 430 explicit seed rows. The modified schema and regenerated SQLite databases were compared table by table (definitions, keys, indexes, seed values and integrity) — see the separate validation report.
+The JSON companion includes all 21 tables, 125 columns, 29 foreign keys, the currency ISO index and all 430 explicit seed rows. [JSON specification](pvledger_database_spec.json)
 
 | Spec revision | Source | Main changes |
 |---|---|---|
@@ -1025,6 +1047,7 @@ The JSON companion includes all 20 tables, 118 columns, 26 foreign keys, nullabl
 | v0.7.1 | Derived from `pvledger(7).sql` | Added `date INTEGER NOT NULL` to both income tables; 119 total columns; all seed data and existing relationships unchanged. |
 | v0.7.2 | `db/pvledger.sql` | Added four triggers for insert-time posting and account balance history. Migration installs the triggers without replaying existing entries. |
 | v0.7.3 | `db/pvledger.sql` | Removes actual-income status. Uses 118 columns and retains the same tables, foreign keys, triggers and seeds. |
+| v0.7.4 | `db/pvledger.sql` | Adds planned-expense categories, income categories and calendar recurrence intervals. |
 
 
 ## v0.6.1 amendment — historical account linkage
@@ -1066,3 +1089,7 @@ the v0.7.2 → v0.7.3 stage runs `ALTER TABLE pvl_income DROP COLUMN status`
 and validates the resulting schema before updating the version and committing.
 Existing amounts, IDs, sequence counters, account balances, history and
 planned statuses are preserved. The migration does not replay income postings.
+
+## v0.7.4 migration
+
+PVLedger applies the migration SQL inside its startup or backup-restore transaction after backing up the source. It rebuilds the planned expense table with the required category and preserves record IDs and sequence counters. If plans exist, the migration uses the lowest ID for an existing category named Uncategorized or creates that category. Previously recorded income keeps a NULL category until one is assigned. Existing recurring expenses keep the UTC day, month and year of their valid stored dates and use a 12-month interval. Missing or invalid dates become NULL and need a valid start date before the schedule contributes to forecasts. The app checks the schema and foreign keys before updating the version and committing. [Migration SQL](../../db/migrations/0.7.3-to-0.7.4.sql)

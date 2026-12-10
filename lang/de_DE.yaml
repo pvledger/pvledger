@@ -1,3 +1,18 @@
+income_categories: Einnahmenkategorien
+filter_column: Spalte filtern
+start_date: Startdatum (UTC)
+period_months: Wiederholen alle
+periods:
+  "1": 1 Monat
+  "3": 3 Monate
+  "6": 6 Monate
+  "12": 1 Jahr
+planned_vs_actual: Geplante und tatsächliche Ausgaben
+expense_variance: Tatsächlich minus geplant
+total: Gesamt
+category: Kategorie
+from_date: Von (UTC)
+to_date: Bis (UTC)
 meta:
   locale: de_DE
   name: Deutsch

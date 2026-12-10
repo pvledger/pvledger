@@ -7,6 +7,18 @@
 #include <set>
 
 namespace pvl {
+std::string labelFor(const std::string& table, const std::string& alias) {
+    const auto col = alias + ".";
+    if (table == "pvl_users")
+        return "COALESCE(NULLIF(trim(" + col + "displayname),''),NULLIF(trim(" + col +
+               "username),''),'User #'||" + col + "id)";
+    if (table == "pvl_countries" || table == "pvl_currencies")
+        return "COALESCE(NULLIF(" + col + "name,'')," + col + "iso,'#'||" + col +
+               "id)||CASE WHEN " + col + "iso IS NULL OR " + col + "name IS NULL THEN '' ELSE ' ('||" +
+               col + "iso||')' END";
+    return col + "name";
+}
+
 namespace {
 constexpr unsigned batchLimit = 500;
 constexpr int resultLimit = 5000;
@@ -18,17 +30,6 @@ const Resource& resourceFor(const std::string& route) {
     for (const auto& resource : resources)
         if (route == resource.route) return resource;
     throw Error(404, "not_found");
-}
-std::string labelFor(const std::string& table, const std::string& alias) {
-    const auto col = alias + ".";
-    if (table == "pvl_users")
-        return "COALESCE(NULLIF(trim(" + col + "displayname),''),NULLIF(trim(" + col +
-               "username),''),'User #'||" + col + "id)";
-    if (table == "pvl_countries" || table == "pvl_currencies")
-        return "COALESCE(NULLIF(" + col + "name,'')," + col + "iso,'#'||" + col +
-               "id)||CASE WHEN " + col + "iso IS NULL OR " + col + "name IS NULL THEN '' ELSE ' ('||" +
-               col + "iso||')' END";
-    return col + "name";
 }
 struct Dataset {
     std::string table, parent, account, currency;
@@ -262,7 +263,7 @@ bool validText(const Value& value, unsigned limit, bool required) {
 Value lookup(Repository& db, const std::string& route, int role, Json::Int64 user, int page) {
     const auto& target = resourceFor(route);
     static const std::set<std::string> allowed{"accounts/current", "accounts/savings", "accounts/credit", "banks",
-                                        "countries", "currencies", "expense-categories", "users", "roles"};
+                                        "countries", "currencies", "expense-categories", "income-categories", "users", "roles"};
     if (!allowed.count(route)) throw Error(404, "not_found");
     if (route == "roles" && role != 1) throw Error(403, "forbidden");
     Selection query{" FROM " + std::string(target.table) + " e", "", {}};
@@ -279,12 +280,6 @@ static constexpr char reportClock[] = R"sql(WITH RECURSIVE
 static std::string recurringSchedule(const std::string& source) {
     // Both reports supply scoped recurring rows and dated entries for the same window.
     return ", recurring_source AS (" + source + R"sql(),
-        recurring_expenses AS (
-            SELECT id_account,id_currency,amount,strftime('%m-%d',date,'unixepoch') AS month_day
-            FROM recurring_source
-            WHERE typeof(date)='integer' AND date BETWEEN -62135596800 AND 253402300799
-                  AND typeof(amount) IN ('integer','real') AND abs(amount)<=1.7976931348623157e308
-        ),
         recurrence_start(day,through) AS (
             SELECT MAX(day+86400,COALESCE(?,day+86400)),? FROM today
         ),
@@ -294,24 +289,46 @@ static std::string recurringSchedule(const std::string& source) {
                 COALESCE((SELECT MAX(date) FROM dated_entries WHERE date BETWEEN start.day AND 253402300799),start.day)
             )) FROM recurrence_start start
         ),
-        recurrence_years(year) AS (
-            SELECT CAST(strftime('%Y',first_day,'unixepoch') AS INTEGER)
+        window_months AS (
+            SELECT strftime('%Y',first_day,'unixepoch')*12 + strftime('%m',first_day,'unixepoch')-1 AS first_month,
+                   strftime('%Y',last_day,'unixepoch')*12 + strftime('%m',last_day,'unixepoch')-1 AS last_month
             FROM recurrence_window
-            WHERE first_day<=last_day AND EXISTS (SELECT 1 FROM recurring_expenses)
+            WHERE first_day<=last_day
+        ),
+        recurring_expenses AS (
+            SELECT id_account,id_currency,amount,period_months,
+                   CAST(strftime('%d',date,'unixepoch') AS INTEGER) AS anchor_day,
+                   strftime('%Y',date,'unixepoch')*12 + strftime('%m',date,'unixepoch')-1 AS start_month
+            FROM recurring_source
+            WHERE typeof(date)='integer' AND date BETWEEN -62135596800 AND 253402300799
+                  AND typeof(amount) IN ('integer','real') AND abs(amount)<=1.7976931348623157e308
+                  AND period_months IN (1,3,6,12)
+        ),
+        recurring_months(id_account,id_currency,amount,period_months,anchor_day,month,last_month) AS (
+            SELECT id_account,id_currency,amount,period_months,anchor_day,
+                   start_month + MAX(0,(first_month-start_month)/period_months)*period_months,last_month
+            FROM recurring_expenses CROSS JOIN window_months WHERE start_month<=last_month
             UNION ALL
-            SELECT year+1 FROM recurrence_years CROSS JOIN recurrence_window
-            WHERE year<CAST(strftime('%Y',last_day,'unixepoch') AS INTEGER)
+            SELECT id_account,id_currency,amount,period_months,anchor_day,month+period_months,last_month
+            FROM recurring_months WHERE month+period_months<=last_month
+        ),
+        month_dates AS (
+            SELECT *,printf('%04d-%02d-01',month/12,month%12+1) AS month_start FROM recurring_months
+        ),
+        month_lengths AS (
+            SELECT *,COALESCE(CAST(strftime('%d',month_start,'+1 month','-1 day') AS INTEGER),31) AS days
+            FROM month_dates
         ),
         recurring_dates AS (
-            SELECT e.id_account,e.id_currency,e.amount,e.month_day,
-                   CAST(strftime('%s',printf('%04d-%s',y.year,e.month_day)) AS INTEGER) AS date
-            FROM recurring_expenses e CROSS JOIN recurrence_years y
+            SELECT id_account,id_currency,amount,
+                   CAST(strftime('%s',month_start) AS INTEGER)+(MIN(anchor_day,days)-1)*86400 AS date
+            FROM month_lengths
+            WHERE period_months<>12 OR anchor_day<=days
         ),
         occurrences AS (
             SELECT e.id_account,e.id_currency,e.amount,e.date
             FROM recurring_dates e CROSS JOIN recurrence_window
-            -- SQLite can normalize February 29 to March 1 in a non-leap year.
-            WHERE e.date BETWEEN first_day AND last_day AND strftime('%m-%d',e.date,'unixepoch')=e.month_day
+            WHERE e.date BETWEEN first_day AND last_day
         ))sql";
 }
 
@@ -350,7 +367,8 @@ static Value estimates(Repository& db, const Params& filters, int role, Json::In
 
     const auto sql =
         "WITH RECURSIVE today(day) AS (VALUES (?)), dated_entries AS (" + entries + ")" +
-        recurringSchedule("SELECT e.id_account,a.id_currency,e.amount,e.date" + recurring.from + recurring.condition) +
+        recurringSchedule("SELECT e.id_account,a.id_currency,e.amount,e.date,e.period_months" +
+                          recurring.from + recurring.condition) +
         ", entries AS (SELECT * FROM dated_entries UNION ALL SELECT id_currency,date,'planned',0,amount FROM occurrences)"
         " SELECT c.id AS id_currency,COALESCE(NULLIF(c.iso,''),c.name) AS currency,"
         "CAST(strftime('%s',e.date,'unixepoch','start of day') AS INTEGER) AS day,e.basis,"
@@ -411,7 +429,7 @@ static Value balancesReport(Repository& db, const Params& filters, int role, Jso
                       AND typeof(e.date)='integer' AND typeof(e.amount) IN ('integer','real')
                       AND abs(e.amount)<=1.7976931348623157e308
             ))sql";
-        sql += recurringSchedule("SELECT e.id_account,a.id_currency,e.amount,e.date FROM accounts a"
+        sql += recurringSchedule("SELECT e.id_account,a.id_currency,e.amount,e.date,e.period_months FROM accounts a"
                                  " JOIN pvl_expenses_recurring e ON e.id_account=a.id_account WHERE a.account_type='current'");
         sql += R"sql(,
             plans AS (
@@ -452,8 +470,39 @@ static Value balancesReport(Repository& db, const Params& filters, int role, Jso
     return result;
 }
 
+static Value expenseComparison(Repository& db, const Params& filters, int role, Json::Int64 user) {
+    require(filters.count("from") && filters.count("to") && !filters.count("status"));
+    const auto actual = selectData(datasetFor("expenses"), filters, role, user);
+    const auto planned = selectData(datasetFor("planned-expenses"), filters, role, user);
+    auto args = actual.args;
+    args.insert(args.end(), planned.args.begin(), planned.args.end());
+    const auto sql = "WITH entries AS ("
+        "SELECT e.id_currency,e.id_category,e.amount AS actual,0 AS planned" + actual.from + actual.condition +
+        " AND e.amount IS NOT NULL UNION ALL "
+        "SELECT e.id_currency,e.id_category,0,e.amount" + planned.from + planned.condition +
+        " AND e.amount IS NOT NULL)" + R"sql(,
+        by_category AS (
+            SELECT id_currency,id_category,SUM(planned) AS planned,SUM(actual) AS actual
+            FROM entries GROUP BY id_currency,id_category
+        ),
+        totals AS (
+            SELECT id_currency,NULL AS id_category,SUM(planned) AS planned,SUM(actual) AS actual
+            FROM by_category GROUP BY id_currency
+            UNION ALL SELECT * FROM by_category
+        )
+        SELECT c.id AS id_currency,COALESCE(NULLIF(c.iso,''),c.name) AS currency,t.id_category,
+               category.name AS category,t.planned,t.actual,t.actual-t.planned AS variance
+        FROM totals t JOIN pvl_currencies c ON c.id=t.id_currency
+        LEFT JOIN pvl_expenses_categories category ON category.id=t.id_category
+        ORDER BY c.id,t.id_category IS NOT NULL,category.name COLLATE NOCASE,t.id_category)sql";
+    Value result;
+    result["items"] = limitedQuery(db, sql, args);
+    return result;
+}
+
 Value report(Repository& db, const std::string& name, const Params& filters, int role, Json::Int64 user) {
     if (name == "estimates") return estimates(db, filters, role, user, currentUtcDay());
+    if (name == "planned-vs-actual") return expenseComparison(db, filters, role, user);
     if (name == "balance-projection" || name == "fund-distribution")
         return balancesReport(db, filters, role, user, name == "balance-projection");
     Params params = filters;

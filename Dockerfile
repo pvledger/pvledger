@@ -13,6 +13,7 @@ COPY js ./js
 COPY lang ./lang
 COPY themes ./themes
 COPY db/pvledger.sql ./db/pvledger.sql
+COPY db/migrations ./db/migrations
 RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX=/usr/local \
     && cmake --build build --parallel "${BUILD_JOBS}" \
     && DESTDIR=/stage cmake --install build

@@ -1,11 +1,11 @@
 {
   "title": "PVLedger database specification — portable schema contract",
-  "specification_version": "0.7.3",
-  "status": "Schema v0.7.3 removes actual-income status and retains the four SQLite posting and history triggers.",
+  "specification_version": "0.7.4",
+  "status": "Schema v0.7.4 adds planned-expense categories, optional income categories and recurrence intervals.",
   "source_file": "db/pvledger.sql",
   "source_dialect": "SQLite",
   "table_prefix": "pvl_",
-  "scope": "Complete SQLite schema (20 tables), income and planned-income timestamp columns, 430 reference seed rows, application conventions, cross-engine mappings and editable descriptions.",
+  "scope": "Complete SQLite schema (21 tables), 430 reference seed rows, application conventions and cross-engine mappings.",
   "database_description": "PVLedger personal-finance data including account balance snapshots, income and planned income, expenses, users and roles, accounts, debts, taxes, plugins, settings and reference data.",
   "tables": [
     {
@@ -3731,7 +3731,7 @@
     },
     {
       "name": "pvl_expenses_categories",
-      "description": "Reference catalog of categories for ordinary and recurring expenses.",
+      "description": "Reference catalog for actual, planned and recurring expenses.",
       "description_status": "inferred; editable",
       "columns": [
         {
@@ -3791,7 +3791,7 @@
     },
     {
       "name": "pvl_expenses_planned",
-      "description": "Planned expense records assigned to a required current account and currency, with an optional integer status code.",
+      "description": "Planned expense records assigned to a required current account, currency and expense category.",
       "description_status": "inferred; editable",
       "columns": [
         {
@@ -3927,6 +3927,23 @@
             "column": "id"
           },
           "target_sqlite_type": "INTEGER"
+        },
+        {
+          "name": "id_category",
+          "description": "Required expense category reference.",
+          "description_status": "inferred",
+          "source_declared_type": "INTEGER",
+          "logical_type": "integer",
+          "nullable": false,
+          "primary_key": false,
+          "autoincrement_keyword": false,
+          "unique": false,
+          "default_sql": null,
+          "references": {
+            "table": "pvl_expenses_categories",
+            "column": "id"
+          },
+          "target_sqlite_type": "INTEGER"
         }
       ],
       "primary_key": [
@@ -3934,6 +3951,20 @@
       ],
       "unique_constraints": [],
       "foreign_keys": [
+        {
+          "columns": [
+            "id_category"
+          ],
+          "referenced_table": "pvl_expenses_categories",
+          "referenced_columns": [
+            "id"
+          ],
+          "on_update": "NO ACTION",
+          "on_delete": "NO ACTION",
+          "name": null,
+          "source_defined": true,
+          "required": true
+        },
         {
           "columns": [
             "id_currency"
@@ -3965,17 +3996,17 @@
       ],
       "check_constraints": [],
       "explicit_indexes": [],
-      "source_create_sql": "CREATE TABLE \"pvl_expenses_planned\" (id INTEGER PRIMARY KEY AUTOINCREMENT, id_account INTEGER REFERENCES pvl_accounts_current (id) NOT NULL, amount REAL, name TEXT NOT NULL, description TEXT, date INTEGER, status INTEGER, id_currency INTEGER REFERENCES pvl_currencies (id) NOT NULL);",
+      "source_create_sql": "CREATE TABLE \"pvl_expenses_planned\" (id INTEGER PRIMARY KEY AUTOINCREMENT, id_account INTEGER REFERENCES pvl_accounts_current (id) NOT NULL, amount REAL, name TEXT NOT NULL, description TEXT, date INTEGER, status INTEGER, id_currency INTEGER REFERENCES pvl_currencies (id) NOT NULL, id_category INTEGER REFERENCES pvl_expenses_categories (id) NOT NULL);",
       "additional_notes": [
         "Corrected spelling pvl_expenses_planned is present in the latest source SQL. Earlier historical SQL used pvl_expenses_planed.",
         "Application status values: 0 Planned; 1 Processed; 2 Processed with changes; 3 Declined. SQL has no CHECK constraint and permits NULL."
       ],
       "source_name": "pvl_expenses_planned",
-      "target_create_sql_sqlite": "CREATE TABLE \"pvl_expenses_planned\" (id INTEGER PRIMARY KEY AUTOINCREMENT, id_account INTEGER REFERENCES pvl_accounts_current (id) NOT NULL, amount REAL, name TEXT NOT NULL, description TEXT, date INTEGER, status INTEGER, id_currency INTEGER REFERENCES pvl_currencies (id) NOT NULL);"
+      "target_create_sql_sqlite": "CREATE TABLE \"pvl_expenses_planned\" (id INTEGER PRIMARY KEY AUTOINCREMENT, id_account INTEGER REFERENCES pvl_accounts_current (id) NOT NULL, amount REAL, name TEXT NOT NULL, description TEXT, date INTEGER, status INTEGER, id_currency INTEGER REFERENCES pvl_currencies (id) NOT NULL, id_category INTEGER REFERENCES pvl_expenses_categories (id) NOT NULL);"
     },
     {
       "name": "pvl_expenses_recurring",
-      "description": "Annual expense records linked to a required expense category and current account. The reporting schedule is an application convention.",
+      "description": "Calendar schedules for recurring expenses linked to an expense category and a current account.",
       "description_status": "application convention",
       "columns": [
         {
@@ -4070,7 +4101,7 @@
         },
         {
           "name": "date",
-          "description": "Unix timestamp whose UTC month and day give the annual date used in forecasts.",
+          "description": "UTC midnight of the full schedule start date in epoch seconds. NULL is reserved for legacy rows with no valid date.",
           "description_status": "application convention",
           "source_declared_type": "INTEGER",
           "logical_type": "unix_timestamp",
@@ -4087,6 +4118,20 @@
             "timezone": "UTC",
             "unit_status": "application convention (UTC epoch seconds)"
           }
+        },
+        {
+          "name": "period_months",
+          "description": "Calendar months between occurrences. Allowed values are 1, 3, 6 and 12.",
+          "description_status": "application convention",
+          "source_declared_type": "INTEGER",
+          "logical_type": "integer",
+          "nullable": false,
+          "primary_key": false,
+          "autoincrement_keyword": false,
+          "unique": false,
+          "default_sql": "12",
+          "references": null,
+          "target_sqlite_type": "INTEGER"
         }
       ],
       "primary_key": [
@@ -4123,15 +4168,18 @@
           "required": true
         }
       ],
-      "check_constraints": [],
+      "check_constraints": [
+        "period_months IN (1, 3, 6, 12)"
+      ],
       "explicit_indexes": [],
-      "source_create_sql": "CREATE TABLE \"pvl_expenses_recurring\" (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT, id_category INTEGER REFERENCES pvl_expenses_categories (id) NOT NULL, id_account INTEGER REFERENCES pvl_accounts_current (id) NOT NULL, amount REAL, date INTEGER);",
+      "source_create_sql": "CREATE TABLE \"pvl_expenses_recurring\" (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT, id_category INTEGER REFERENCES pvl_expenses_categories (id) NOT NULL, id_account INTEGER REFERENCES pvl_accounts_current (id) NOT NULL, amount REAL, date INTEGER, period_months INTEGER NOT NULL DEFAULT 12 CHECK (period_months IN (1, 3, 6, 12)));",
       "additional_notes": [
-        "Forecasts use occurrences at UTC midnight, and February 29 occurs in leap years only.",
-        "A valid date and finite numeric amount are required for a row to contribute. Forecasts leave the stored records and balances untouched."
+        "Forecasts use the original day of the month. Subannual schedules use the last day in shorter months.",
+        "Annual February 29 schedules occur in leap years.",
+        "Forecasts require a valid start date and finite numeric amount. Forecasting leaves the ledger and balances untouched."
       ],
       "source_name": "pvl_expenses_recurring",
-      "target_create_sql_sqlite": "CREATE TABLE \"pvl_expenses_recurring\" (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT, id_category INTEGER REFERENCES pvl_expenses_categories (id) NOT NULL, id_account INTEGER REFERENCES pvl_accounts_current (id) NOT NULL, amount REAL, date INTEGER);"
+      "target_create_sql_sqlite": "CREATE TABLE \"pvl_expenses_recurring\" (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT, id_category INTEGER REFERENCES pvl_expenses_categories (id) NOT NULL, id_account INTEGER REFERENCES pvl_accounts_current (id) NOT NULL, amount REAL, date INTEGER, period_months INTEGER NOT NULL DEFAULT 12 CHECK (period_months IN (1, 3, 6, 12)));"
     },
     {
       "name": "pvl_income",
@@ -4237,6 +4285,23 @@
             "timezone": "UTC",
             "unit_status": "UTC epoch seconds by application convention (SQL does not enforce units)"
           }
+        },
+        {
+          "name": "id_category",
+          "description": "Optional income category reference.",
+          "description_status": "inferred",
+          "source_declared_type": "INTEGER",
+          "logical_type": "integer",
+          "nullable": true,
+          "primary_key": false,
+          "autoincrement_keyword": false,
+          "unique": false,
+          "default_sql": null,
+          "references": {
+            "table": "pvl_income_categories",
+            "column": "id"
+          },
+          "target_sqlite_type": "INTEGER"
         }
       ],
       "primary_key": [
@@ -4244,6 +4309,20 @@
       ],
       "unique_constraints": [],
       "foreign_keys": [
+        {
+          "columns": [
+            "id_category"
+          ],
+          "referenced_table": "pvl_income_categories",
+          "referenced_columns": [
+            "id"
+          ],
+          "on_update": "NO ACTION",
+          "on_delete": "NO ACTION",
+          "name": null,
+          "source_defined": true,
+          "required": false
+        },
         {
           "columns": [
             "id_account"
@@ -4261,7 +4340,7 @@
       ],
       "check_constraints": [],
       "explicit_indexes": [],
-      "source_create_sql": "CREATE TABLE pvl_income (id INTEGER PRIMARY KEY AUTOINCREMENT, id_account INTEGER REFERENCES pvl_accounts_current (id) NOT NULL, amount REAL NOT NULL, name TEXT NOT NULL, description TEXT, date INTEGER NOT NULL);",
+      "source_create_sql": "CREATE TABLE pvl_income (id INTEGER PRIMARY KEY AUTOINCREMENT, id_account INTEGER REFERENCES pvl_accounts_current (id) NOT NULL, amount REAL NOT NULL, name TEXT NOT NULL, description TEXT, date INTEGER NOT NULL, id_category INTEGER REFERENCES pvl_income_categories (id));",
       "additional_notes": [
         "The income account reference is required and points to pvl_accounts_current(id).",
         "No direct relationship between actual and planned income records is declared.",
@@ -4270,7 +4349,67 @@
         "The physical date column is appended to the table definition to allow ALTER TABLE ADD COLUMN on empty v0.7 income tables; existing populated tables require backfilling actual timestamps before a NOT NULL migration."
       ],
       "source_name": "pvl_income",
-      "target_create_sql_sqlite": "CREATE TABLE pvl_income (id INTEGER PRIMARY KEY AUTOINCREMENT, id_account INTEGER REFERENCES pvl_accounts_current (id) NOT NULL, amount REAL NOT NULL, name TEXT NOT NULL, description TEXT, date INTEGER NOT NULL);"
+      "target_create_sql_sqlite": "CREATE TABLE pvl_income (id INTEGER PRIMARY KEY AUTOINCREMENT, id_account INTEGER REFERENCES pvl_accounts_current (id) NOT NULL, amount REAL NOT NULL, name TEXT NOT NULL, description TEXT, date INTEGER NOT NULL, id_category INTEGER REFERENCES pvl_income_categories (id));"
+    },
+    {
+      "name": "pvl_income_categories",
+      "description": "Shared catalog of optional categories for actual and planned income.",
+      "description_status": "inferred; editable",
+      "columns": [
+        {
+          "name": "id",
+          "description": "Income category identifier.",
+          "description_status": "inferred",
+          "source_declared_type": "INTEGER",
+          "logical_type": "integer",
+          "nullable": false,
+          "primary_key": true,
+          "autoincrement_keyword": true,
+          "unique": false,
+          "default_sql": null,
+          "references": null,
+          "target_sqlite_type": "INTEGER"
+        },
+        {
+          "name": "name",
+          "description": "Category name.",
+          "description_status": "inferred",
+          "source_declared_type": "TEXT",
+          "logical_type": "text",
+          "nullable": false,
+          "primary_key": false,
+          "autoincrement_keyword": false,
+          "unique": false,
+          "default_sql": null,
+          "references": null,
+          "target_sqlite_type": "TEXT"
+        },
+        {
+          "name": "description",
+          "description": "Optional category details.",
+          "description_status": "inferred",
+          "source_declared_type": "TEXT",
+          "logical_type": "text",
+          "nullable": true,
+          "primary_key": false,
+          "autoincrement_keyword": false,
+          "unique": false,
+          "default_sql": null,
+          "references": null,
+          "target_sqlite_type": "TEXT"
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "unique_constraints": [],
+      "foreign_keys": [],
+      "check_constraints": [],
+      "explicit_indexes": [],
+      "source_create_sql": "CREATE TABLE pvl_income_categories (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT);",
+      "additional_notes": [],
+      "source_name": "pvl_income_categories",
+      "target_create_sql_sqlite": "CREATE TABLE pvl_income_categories (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT);"
     },
     {
       "name": "pvl_income_planned",
@@ -4402,6 +4541,23 @@
             "timezone": "UTC",
             "unit_status": "UTC epoch seconds by application convention (SQL does not enforce units)"
           }
+        },
+        {
+          "name": "id_category",
+          "description": "Optional income category reference.",
+          "description_status": "inferred",
+          "source_declared_type": "INTEGER",
+          "logical_type": "integer",
+          "nullable": true,
+          "primary_key": false,
+          "autoincrement_keyword": false,
+          "unique": false,
+          "default_sql": null,
+          "references": {
+            "table": "pvl_income_categories",
+            "column": "id"
+          },
+          "target_sqlite_type": "INTEGER"
         }
       ],
       "primary_key": [
@@ -4409,6 +4565,20 @@
       ],
       "unique_constraints": [],
       "foreign_keys": [
+        {
+          "columns": [
+            "id_category"
+          ],
+          "referenced_table": "pvl_income_categories",
+          "referenced_columns": [
+            "id"
+          ],
+          "on_update": "NO ACTION",
+          "on_delete": "NO ACTION",
+          "name": null,
+          "source_defined": true,
+          "required": false
+        },
         {
           "columns": [
             "id_account"
@@ -4426,7 +4596,7 @@
       ],
       "check_constraints": [],
       "explicit_indexes": [],
-      "source_create_sql": "CREATE TABLE pvl_income_planned (id INTEGER PRIMARY KEY AUTOINCREMENT, id_account INTEGER REFERENCES pvl_accounts_current (id) NOT NULL, name TEXT NOT NULL, amount REAL NOT NULL, status INTEGER NOT NULL, description TEXT, date INTEGER NOT NULL);",
+      "source_create_sql": "CREATE TABLE pvl_income_planned (id INTEGER PRIMARY KEY AUTOINCREMENT, id_account INTEGER REFERENCES pvl_accounts_current (id) NOT NULL, name TEXT NOT NULL, amount REAL NOT NULL, status INTEGER NOT NULL, description TEXT, date INTEGER NOT NULL, id_category INTEGER REFERENCES pvl_income_categories (id));",
       "additional_notes": [
         "The required status is an application-defined INTEGER; source SQL has no CHECK or enumerated value mapping.",
         "The income account reference is required and points to pvl_accounts_current(id).",
@@ -4436,7 +4606,7 @@
         "The physical date column is appended to the table definition to allow ALTER TABLE ADD COLUMN on empty v0.7 income tables; existing populated tables require backfilling actual timestamps before a NOT NULL migration."
       ],
       "source_name": "pvl_income_planned",
-      "target_create_sql_sqlite": "CREATE TABLE pvl_income_planned (id INTEGER PRIMARY KEY AUTOINCREMENT, id_account INTEGER REFERENCES pvl_accounts_current (id) NOT NULL, name TEXT NOT NULL, amount REAL NOT NULL, status INTEGER NOT NULL, description TEXT, date INTEGER NOT NULL);"
+      "target_create_sql_sqlite": "CREATE TABLE pvl_income_planned (id INTEGER PRIMARY KEY AUTOINCREMENT, id_account INTEGER REFERENCES pvl_accounts_current (id) NOT NULL, name TEXT NOT NULL, amount REAL NOT NULL, status INTEGER NOT NULL, description TEXT, date INTEGER NOT NULL, id_category INTEGER REFERENCES pvl_income_categories (id));"
     },
     {
       "name": "pvl_plugins",
@@ -5132,12 +5302,14 @@
     }
   },
   "revision": {
-    "from": "0.7.2",
-    "date": "2026-11-26",
+    "from": "0.7.3",
+    "date": "2026-12-10",
     "source_file": "db/pvledger.sql",
+    "migration_file": "db/migrations/0.7.3-to-0.7.4.sql",
     "changes": [
-      "Drop pvl_income.status at startup after taking a backup using SQLite 3.35 or newer.",
-      "Preserve income entries and IDs, sequence counters, planned statuses, balances, history and posting rules."
+      "Require an expense category on planned expenses and backfill existing plans with the Uncategorized category.",
+      "Use the UTC calendar start date and a 1, 3, 6 or 12 month recurrence interval. Existing recurring expenses use 12 months.",
+      "Add the income categories catalog and optional category references on both income tables."
     ]
   },
   "design_decisions": {
@@ -5363,6 +5535,10 @@
     {
       "file": "db/pvledger.sql",
       "role": "v0.7.3 SQLite initializer and posting rules"
+    },
+    {
+      "file": "db/pvledger.sql",
+      "role": "v0.7.4 SQLite initializer and posting rules"
     }
   ],
   "revision_history": [
@@ -5483,20 +5659,31 @@
         "Drop pvl_income.status at startup after taking a backup using SQLite 3.35 or newer.",
         "Preserve income entries and IDs, sequence counters, planned statuses, balances, history and posting rules."
       ]
+    },
+    {
+      "from": "0.7.3",
+      "date": "2026-12-10",
+      "source_file": "db/pvledger.sql",
+      "migration_file": "db/migrations/0.7.3-to-0.7.4.sql",
+      "changes": [
+        "Require an expense category on planned expenses and backfill existing plans with the Uncategorized category.",
+        "Use the UTC calendar start date and a 1, 3, 6 or 12 month recurrence interval. Existing recurring expenses use 12 months.",
+        "Add the income categories catalog and optional category references on both income tables."
+      ]
     }
   ],
   "schema_counts": {
-    "tables": 20,
-    "columns": 118,
-    "foreign_keys": 26,
-    "single_column_primary_keys": 20,
+    "tables": 21,
+    "columns": 125,
+    "foreign_keys": 29,
+    "single_column_primary_keys": 21,
     "additional_unique_constraints": 1,
     "explicit_secondary_indexes": 1,
     "views": 0,
     "triggers": 4,
-    "required_foreign_keys": 25,
-    "optional_foreign_keys": 1,
-    "columns_not_null_excluding_primary_keys": 48,
+    "required_foreign_keys": 26,
+    "optional_foreign_keys": 3,
+    "columns_not_null_excluding_primary_keys": 51,
     "seed_records": 430
   },
   "seed_data_summary": {
@@ -5532,6 +5719,7 @@
       "pvl_expenses_planned",
       "pvl_expenses_recurring",
       "pvl_income",
+      "pvl_income_categories",
       "pvl_income_planned",
       "pvl_plugins",
       "pvl_settings",

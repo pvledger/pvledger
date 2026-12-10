@@ -12,6 +12,7 @@ credit_accounts: Credit accounts
 income_group: Income
 income: Actual income
 planned_income: Planned income
+income_categories: Income categories
 expense_group: Expenses
 expenses: Actual expenses
 post_expenses: Saving this expense debits the selected account in its currency.
@@ -87,6 +88,17 @@ previous: Previous
 from: From (Unix seconds)
 to: To (Unix seconds)
 filter: Apply filters
+filter_column: Filter column
+start_date: Start date (UTC)
+period_months: Repeat every
+periods:
+  "1": 1 month
+  "3": 3 months
+  "6": 6 months
+  "12": 1 year
+planned_vs_actual: Planned vs. actual expenses
+expense_variance: Actual minus planned
+total: Total
 look_up_id: Look up ID
 fields:
   id: ID

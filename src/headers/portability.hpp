@@ -11,6 +11,7 @@ struct Resource {
 };
 extern const std::vector<Resource> resources;
 
+std::string labelFor(const std::string& table, const std::string& alias);
 Value lookup(Repository& db, const std::string& route, int role, Json::Int64 user, int page);
 Value report(Repository& db, const std::string& name, const Params& filters, int role, Json::Int64 user);
 Value weeklyEstimates(Repository& db, int role, Json::Int64 user);

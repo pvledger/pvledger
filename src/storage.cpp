@@ -151,23 +151,33 @@ Value columns(Repository& db, const std::string& table) {
     return fields;
 }
 
-void validate(Repository& db, Repository& canonical, bool undatedIncome = false) {
+void validate(Repository& db, Repository& canonical, bool legacySeed = false) {
     const auto actual = tables(db);
     const auto expected = tables(canonical);
-    if (actual.size() != expected.size() || expected.size() != 20)
+    if (actual.size() + (legacySeed ? 1 : 0) != expected.size() || expected.size() != 21)
         throw std::runtime_error("Unexpected SQLite table inventory");
     for (const auto& definition : expected) {
         const auto table = definition["name"].asString();
+        if (legacySeed && table == "pvl_income_categories") continue;
         const auto pragma = "PRAGMA foreign_key_list(" + qualified(table) + ")";
         auto expectedColumns = columns(canonical, table);
-        if (undatedIncome && (table == "pvl_income" || table == "pvl_income_planned"))
+        auto expectedKeys = canonical.query(pragma);
+        const bool income = table == "pvl_income" || table == "pvl_income_planned";
+        if (legacySeed && (income || table == "pvl_expenses_planned")) {
+            expectedColumns.removeMember("id_category");
+            Value ignored;
+            expectedKeys.removeIndex(0, &ignored);
+            for (auto& key : expectedKeys) key["id"] = Json::Int64(key["id"].asInt64() - 1);
+        }
+        if (legacySeed && table == "pvl_expenses_recurring") expectedColumns.removeMember("period_months");
+        if (legacySeed && income)
             expectedColumns.removeMember("date");
-        if (undatedIncome && table == "pvl_income") {
+        if (legacySeed && table == "pvl_income") {
             expectedColumns["status"] = expectedColumns["name"];
             expectedColumns["status"]["name"] = "status";
             expectedColumns["status"]["type"] = "INTEGER";
         }
-        if (columns(db, table) != expectedColumns || db.query(pragma) != canonical.query(pragma))
+        if (columns(db, table) != expectedColumns || db.query(pragma) != expectedKeys)
             throw std::runtime_error("Unexpected schema for " + table);
     }
     const auto indexes = db.query("PRAGMA index_list(pvl_currencies)");
@@ -180,7 +190,7 @@ void validate(Repository& db, Repository& canonical, bool undatedIncome = false)
         throw std::runtime_error("SQLite index or foreign-key integrity check failed");
 }
 
-void upgrade(Sqlite& db, Repository& canonical, std::string version) {
+void upgrade(Sqlite& db, Repository& canonical, std::string version, const fs::path& migrations) {
     const auto create = [&](const std::string& name) {
         db.execute(canonical.query("SELECT sql FROM sqlite_schema WHERE name=?", {name})[0]["sql"].asString());
     };
@@ -209,7 +219,8 @@ void upgrade(Sqlite& db, Repository& canonical, std::string version) {
             auto ddl = canonical.query("SELECT sql FROM sqlite_schema WHERE name=?", {name})[0]["sql"].asString();
             const auto date = ddl.find(", date INTEGER NOT NULL");
             if (date == std::string::npos) throw std::runtime_error("Missing canonical income date");
-            ddl.erase(date, std::string(", date INTEGER NOT NULL").size());
+            // v0.7 had neither a date nor a category.
+            ddl.replace(date, std::string::npos, ")");
             if (name == "pvl_income") {
                 // This historical schema still has a required actual-income status.
                 ddl.insert(ddl.find(", description TEXT"), ", status INTEGER NOT NULL");
@@ -235,6 +246,10 @@ void upgrade(Sqlite& db, Repository& canonical, std::string version) {
         if (postingTriggers(db) != postingTriggers(canonical))
             throw std::runtime_error("Unexpected SQLite balance posting rules");
         db.execute("ALTER TABLE pvl_income DROP COLUMN status");
+        version = "0.7.3";
+    }
+    if (version == "0.7.3") {
+        db.script(readFile(migrations / "0.7.3-to-0.7.4.sql"));
         version = currentSchemaVersion;
     }
     if (version != currentSchemaVersion) throw std::runtime_error("Unsupported SQLite schema version");
@@ -297,20 +312,21 @@ void prepareDatabase(Repository& store, const fs::path& schema) {
     if (seededV07) version = "0.7";
     else if (unclaimed)
         version = hasColumn(db, "pvl_income", "status") ?
-                  (postingTriggers(db).empty() ? "0.7.1" : "0.7.2") : currentSchemaVersion;
+                  (postingTriggers(db).empty() ? "0.7.1" : "0.7.2") :
+                  (hasColumn(db, "pvl_expenses_planned", "id_category") ? currentSchemaVersion : "0.7.3");
     if (version == currentSchemaVersion) {
         validateCurrent(!unclaimed);
         return;
     }
     if (version != "0.5" && version != "0.6" && version != "0.6.1" && version != "0.7" &&
-        version != "0.7.1" && version != "0.7.2")
+        version != "0.7.1" && version != "0.7.2" && version != "0.7.3")
         throw std::runtime_error("Unsupported SQLite schema version");
     const auto database = db.query("PRAGMA database_list")[0]["file"].asString();
     db.backup(database + ".pre-" + version + "." + token().substr(0, 12) + ".backup");
     Transaction transaction(db);
     const auto lockedSettings = db.query("SELECT db_version FROM pvl_settings LIMIT 2");
     if ((lockedSettings.size() == 1 && lockedSettings[0]["db_version"] == currentSchemaVersion) ||
-        (lockedSettings.empty() && unclaimed && !hasColumn(db, "pvl_income", "status"))) {
+        (lockedSettings.empty() && unclaimed && hasColumn(db, "pvl_expenses_planned", "id_category"))) {
         validateCurrent(!lockedSettings.empty());
         transaction.commit();
         return;
@@ -324,7 +340,7 @@ void prepareDatabase(Repository& store, const fs::path& schema) {
     } else if (!unclaimed && !initialized(db)) {
         throw std::runtime_error("Existing installation lacks a usable administrator");
     }
-    upgrade(db, canonical, version);
+    upgrade(db, canonical, version, schema.parent_path() / "migrations");
     validateCurrent(!unclaimed);
     db.execute("UPDATE pvl_settings SET db_version=?", {currentSchemaVersion});
     transaction.commit();

@@ -1,13 +1,13 @@
 # PVLedger — Web Application Specification
 
-**Document version:** v0.21\
-**Date:** 2026-12-07\
+**Document version:** v0.22\
+**Date:** 2026-12-10\
 **Product:** PVLedger  
 **Application release:** 0.1.5 (released 2026-12-07)\
 **Slogan:** “Manage your finances privately”\
-**Database reference:** SQLite schema v0.7.3. [Database specification](pvledger_database_spec.md)\
+**Database reference:** SQLite schema v0.7.4. [Database specification](pvledger_database_spec.md)\
 **Target release:** v1 (SQLite-first)  
-**Scope of this revision:** Application release 0.1.5.
+**Scope of this revision:** Expense and income lists, planned expenses, expense comparison, and recurring forecasts.
 
 > **Reading guide:** **Required** means supplied by the project owner or established in the attached database specification. **Proposed** is a starting implementation choice that may be changed. **Later** means explicitly deferred or not yet specified. The database specification and its source SQL govern the *existing* schema; this document must not be read as permission to modify it silently.
 
@@ -125,10 +125,10 @@ PVLedger is offered under AGPL-3.0-only or a separate written commercial license
 | APP-028 | Support historical balance records for savings accounts via `pvl_account_history_savings` | Required by DB v0.6.1 | Must |
 | APP-029 | Enforce mandatory history `id_account`, `date`, and `amount` fields and their parent-account foreign keys | Required by DB v0.6.1 | Must |
 | APP-030 | Append a timestamped absolute balance to the matching history table whenever an existing current or savings account balance changes | Required by owner, v0.9 | Must |
-| APP-031 | Initialize new databases at v0.7.3 with one-time reference seeds and support data-preserving upgrades from earlier schema versions | Required | Must |
+| APP-031 | Initialize new databases at v0.7.4 with one-time reference seeds and support data-preserving upgrades from earlier schema versions | Required | Must |
 | APP-032 | Support `pvl_income` actual-income records against a required current/checking account | Required by DB v0.7.1 | Must |
 | APP-033 | Support `pvl_income_planned` planned-income records against a required current/checking account | Required by DB v0.7.1 | Must |
-| APP-034 | Require `id_account`, `name`, `amount`, and `date` for both income tables and `status` for planned income. Validate Unix timestamps and account references | Required by DB v0.7.3 | Must |
+| APP-034 | Require `id_account`, `name`, `amount`, and `date` for both income tables and `status` for planned income. Validate Unix timestamps and account references | Required by DB v0.7.4 | Must |
 | APP-035 | Use the four application-defined status labels and integer codes for planned income and planned expenses | Required by owner, v0.7 | Must |
 | APP-036 | Debit actual expenses and credit actual income when inserted, in the same transaction as the resulting account history. Planned entries are forecasts | Required by owner, v0.9 | Must |
 | APP-037 | Provide account-scoped CRUD for actual and planned income in the browser and REST API, following the expenses workflow | Required by owner, v0.7 | Must |
@@ -175,13 +175,13 @@ PVLedger is offered under AGPL-3.0-only or a separate written commercial license
 | Dashboard | Overview, balance totals by currency, outstanding debt, recent expenses | Aggregates from financial tables |
 | Accounts | Current, savings, credit; list, create, view, edit, delete if unreferenced; view dated balance history for current and savings | `pvl_accounts_current`, `pvl_accounts_savings`, `pvl_accounts_credit`, `pvl_account_history_current`, `pvl_account_history_savings` |
 | Expenses | Actual expenses, categories, planned expenses, recurring entries | `pvl_expenses`, `pvl_expenses_categories`, `pvl_expenses_planned`, `pvl_expenses_recurring` |
-| Income | Actual income and planned income: add, view, edit, delete, and filter by account and date, with a status filter for planned income | `pvl_income`, `pvl_income_planned` |
+| Income | Actual and planned income, income categories, account and date filters, and a status filter for planned income | `pvl_income`, `pvl_income_planned`, `pvl_income_categories` |
 | Liabilities | Debts, taxes | `pvl_debts`, `pvl_taxes` |
 | Reference data | Banks, currencies, countries | `pvl_banks`, `pvl_currencies`, `pvl_countries` |
 | Administration | Users, roles, plugins, instance settings, database backup and restore | `pvl_users`, `pvl_user_roles`, `pvl_plugins`, `pvl_settings` |
 | Data import | Import wizard; upload file, select format, map fields/accounts, preview, validate, confirm and review results | File input → explicit mappings to existing tables; no new import table required |
 | Data export | Export wizard; choose dataset, format, filters, fields and download | Read-only extraction from authorized existing tables |
-| Reports | Category breakdowns, daily spending, cash flow estimates, projected balances and balance history with accessible tables and applicable filters | Actual and planned entries, recurring expenses and recorded current/savings balances |
+| Reports | Category breakdowns, daily spending, planned vs. actual expenses, cash flow estimates, projected balances and balance history with accessible tables and applicable filters | Actual and planned entries, recurring expenses and recorded current/savings balances |
 | System | Login, first-run setup, help/about, error pages | Application services |
 
 The About page retains the application name, slogan, and version. It displays `(c) 2026 Vadim Prishlyak`, the email address `pvadimr@pvadimr.com` as a `mailto:` link, the project website `https://pvledger.ru`, the source repository URL `https://forge.pvadimr.com/pvledger/pvledger` as an HTTPS link, and the license name GNU Affero General Public License v3.0 (AGPL-3.0-only) linked to the GNU license text. A separate email link requests commercial licensing terms. Each link requests a new browser tab or window. The browser or operating system handles the email link using the configured mail application. A System information section lists the server OS and Linux kernel release or Windows build number, CPU architecture, running SQLite library version and database schema version from `pvl_settings.db_version`.
@@ -213,7 +213,7 @@ The following meanings are **required by the database specification**:
 
 The entry, account update and any resulting history row commit together. Confirmed expense imports apply the rule to each selected row in source order within one transaction. Preview is read-only. Posting occurs on insertion only. Edits and deletions of actual entries have no automatic reversal or reposting effect. Planned and recurring entries have no posting effect.
 
-**Status codes for planned expenses, actual income and planned income:**
+**Status codes for planned expenses and planned income**
 
 | Value | UI label |
 |---:|---|
@@ -224,7 +224,7 @@ The entry, account update and any resulting history row commit together. Confirm
 
 Browser editors and filters use named dropdown choices and translate them to integer codes. New or changed non-null statuses must be one of these four codes. Planned expense status stays optional as defined by the schema. Existing unknown integers stay visible as legacy values and are preserved on unrelated edits. Status changes do not create records or post account movements.
 
-**Recurring expenses.** Both forecasts use the UTC month and day of `pvl_expenses_recurring.date` to generate an expense at midnight on that date each year. The year and time of day in the stored timestamp are ignored. February 29 occurs only in leap years. An occurrence uses the linked current account's currency and the recorded signed amount. Rows require a valid date and a finite numeric amount to contribute. Occurrences affect reports only and leave stored balances and transaction records untouched.
+Recurring expenses use a calendar date picker for the UTC start day and an interval selector with 1 month, 3 months, 6 months and 1 year. The app stores the start date at UTC midnight. Forecast occurrences use the linked current account's currency and the recorded signed amount.
 
 **Timestamps:** The `date` fields of both account-history tables **and both income tables** are `INTEGER NOT NULL`. Other pre-existing `date` and `billing_date` fields retain their original nullability. Browser forms use native calendar pickers for date fields, billing dates, and date range bounds. The browser converts new or changed dates to midnight UTC in Unix epoch seconds. Range starts use midnight UTC and inclusive range ends use 23:59:59 UTC. Edits preserve the stored timestamp when its calendar day is unchanged. The API and SQLite continue to use integer UTC seconds. A snapshot uses the server clock at the balance update, including when the transaction has a backdated event date.
 
@@ -257,6 +257,7 @@ Both income tables require dates. Schema v0.7.3 removes the actual-income status
 | `pvl_income` | `name` | `TEXT NOT NULL` | Required income label |
 | `pvl_income` | `description` | `TEXT NULL` | Optional notes |
 | `pvl_income` | `date` | `INTEGER NOT NULL` | Income event Unix timestamp (UTC seconds by application convention) |
+| `pvl_income` | `id_category` | Nullable FK → `pvl_income_categories.id` | Income category |
 | `pvl_income_planned` | `id` | `INTEGER` primary key, autoincrement | Planned income record ID |
 | `pvl_income_planned` | `id_account` | `INTEGER NOT NULL`; FK → `pvl_accounts_current.id` | Existing associated current/checking account |
 | `pvl_income_planned` | `name` | `TEXT NOT NULL` | Required planned income label |
@@ -264,8 +265,9 @@ Both income tables require dates. Schema v0.7.3 removes the actual-income status
 | `pvl_income_planned` | `status` | `INTEGER NOT NULL` | Required application status code (see §3.2) |
 | `pvl_income_planned` | `description` | `TEXT NULL` | Optional notes |
 | `pvl_income_planned` | `date` | `INTEGER NOT NULL` | Expected/planned event Unix timestamp (UTC seconds by application convention) |
+| `pvl_income_planned` | `id_category` | Nullable FK → `pvl_income_categories.id` | Income category |
 
-**Hard constraints:** Both FKs are required and use `NO ACTION` on update/delete. No independent `id_currency`, `id_user`, processed-at timestamp, created-at timestamp, link between actual and planned income or status `CHECK` is defined. An income amount can be displayed with the *linked account's* currency; an income record with a nonexistent account must be rejected. Neither income table is a balance-history snapshot.
+Both income tables require an account and allow an optional category. All four references use `NO ACTION` on update and delete. Use the linked current account's currency for income amounts.
 
 **Required UI behavior:** Display actual and planned income separately with account, amount, account currency and date. Provide account and calendar date range filters for both and a status filter for planned income. Administrators can maintain all records. Writers can maintain income for current accounts they own. Viewers have read access to their own records. Both add forms allow an optional description. Planned income requires one of the four named statuses.
 
@@ -288,7 +290,8 @@ Actual income follows the insert-time posting rule in §3.2. Planned income can 
 | `id_current_account` on credit account, and current-account `id_account` on expenses, planned/recurring expenses, debts, taxes, actual/planned income | `pvl_accounts_current` | `name` (optionally append user/currency if authorized) |
 | `pvl_account_history_current.id_account` | `pvl_accounts_current` | `name` |
 | `pvl_account_history_savings.id_account` | `pvl_accounts_savings` | `name` |
-| `id_category` on expenses and recurring expenses | `pvl_expenses_categories` | `name` |
+| Required `id_category` on actual, planned and recurring expenses | `pvl_expenses_categories` | `name` |
+| Optional `id_category` on actual and planned income | `pvl_income_categories` | `name` |
 
 **Proposed implementation:** A reusable lookup/select component queries authorized, filtered lookup endpoints; small lists may preload, while large lists should use paginated search/autocomplete. Populate before the user edits the field, keep the current selection visible, refresh when another selection affects valid choices, and localize validation/empty/loading states. The backend always verifies that the submitted ID exists, matches the required table and is allowed for the current user. Do not rely on the HTML label as the key or assume that all table columns named `id_*` have the same relationship. No new database tables are required.
 
@@ -310,16 +313,20 @@ The wizard imports actual expenses into a current account. Select the format, ac
 
 **Workflow:** Choose format and dataset, set filters and tabular columns, preview, then download. Exports must respect backend authorization, protect passwords/secrets, escape CSV spreadsheet-formula risks, use predictable filenames and UTF-8 where possible, stream larger files with resource limits, and clearly state which fields/formats cannot be represented. File generation must not change balances or other financial data.
 
+### Expense and income list controls
+
+Place a sort button and a text filter in each column header for actual, planned and recurring expenses and actual and planned income. A second click reverses the sort, and IDs break ties. Sort categories by name, dates by timestamp, and IDs and amounts numerically. Apply all header filters before pagination. Match literal substrings of stored values or reference labels, folding ASCII letter case. Date filters also accept ISO UTC date text. Keep the filters and order in the URL so paging preserves them. The income category catalog supplies optional categories to both income forms.
+
 ### 3.8 Reports and charts
 
-**Required:** Include a left-sidebar **Reports** section supporting category **pie charts**, **Spending over time**, **balance history**, **projected balances** and **fund distribution**, with filtering and clear labels. Reports are read-only; access is checked server-side for every chart and its data endpoint.
+**Required:** Include a left-sidebar **Reports** section supporting category **pie charts**, **Spending over time**, **Planned vs. actual expenses**, **balance history**, **projected balances** and **fund distribution**, with filtering and clear labels. Reports are read-only; access is checked server-side for every chart and its data endpoint.
 
 | Report | Suggested visualization | Source/accuracy rule |
 |---|---|---|
-| Cash flow estimates | Daily table per currency showing entry type, income, expenses and net cash flow, with **Total change** above the table | Default to all authorized current accounts and currencies. Allow one account, currency and inclusive date limits. Through today (UTC), use actual income and expenses. From tomorrow, use planned entries with status 0, planned expenses with unset status, and annual recurring expenses. Group recurring expenses with planned expenses. Use the account currency for income and recurring expenses, and the recorded currency for actual and planned expenses. Sum signed amounts, subtract expenses from income and omit entries missing a date or amount. For each currency, sum the daily net cash flows within the selected period to calculate **Total change**. |
-| Projected balances | Step chart, dated balance table, and **Total balance change** for each account and each currency total | Start at the recorded current and savings balances today (UTC). From tomorrow, add status 0 planned income and subtract planned expenses with status 0 or unset status in the account currency, along with annual recurring expenses. Group dated changes by UTC day. Sum each series' daily changes through the selected date, inclusive. Show zero change for series with no qualifying changes. Allow currency and through-date filters. Include only accounts with a recorded balance. |
+| Planned vs. actual expenses | Total and category rows for each currency, with planned, actual and actual-minus-planned amounts | Compare authorized dated transactions within the inclusive UTC date range. Start with the current UTC month and allow account and currency filters. Include plans in every status and use zero for a missing side of a category. Sum signed amounts from both ledgers. |
+| Cash flow estimates | Daily table per currency showing entry type, income, expenses and net cash flow, with **Total change** above the table | Default to all authorized current accounts and currencies. Allow one account, currency and inclusive date limits. Through today (UTC), use actual income and expenses. From tomorrow, use planned entries with status 0, planned expenses with unset status, and recurring expenses. Group recurring expenses with planned expenses. Use the account currency for income and recurring expenses, and the recorded currency for actual and planned expenses. Sum signed amounts, subtract expenses from income and omit entries missing a date or amount. For each currency, sum the daily net cash flows within the selected period to calculate **Total change**. |
+| Projected balances | Step chart, dated balance table, and **Total balance change** for each account and each currency total | Start at the recorded current and savings balances today (UTC). From tomorrow, add status 0 planned income and subtract planned expenses with status 0 or unset status in the account currency, along with recurring expenses. Group dated changes by UTC day. Sum each series' daily changes through the selected date, inclusive. Show zero change for series with no qualifying changes. Allow currency and through-date filters. Include only accounts with a recorded balance. |
 
-Both forecasts include annual occurrences from tomorrow (UTC), or from the selected start if it is later, through the selected end, inclusive. With no end, recurring expenses cover the first 12 months of that window, extended through the last qualifying dated plan if it falls later. All qualifying dated plans remain included when the end is blank.
 | Fund distribution | Signed horizontal bars and exact balances by currency | Compare recorded current and savings balances for visible accounts. Show negative values to the left of zero. Credit account amounts represent debt and are displayed in the credit account section. Allow a currency filter. |
 | Expense distribution by category | Pie chart with amounts and percentages, plus accessible table | `pvl_expenses` grouped by `pvl_expenses_categories`, respecting account/currency/date filtering |
 | Spending over time | Daily line chart with points and a Day (UTC) / Amount table per currency | Sum recorded amounts from actual `pvl_expenses` by UTC calendar day and expense currency. Apply account access and inclusive date filters to individual expenses before grouping. Preserve signed amounts and omit rows without a usable date or amount. Show only days with qualifying records, in chronological order. |
@@ -327,6 +334,8 @@ Both forecasts include annual occurrences from tomorrow (UTC), or from the selec
 | Income versus expenses over a period | Time series or grouped bars (proposed) | Actual `pvl_income` and `pvl_expenses` only |
 | Current account balance history | Balance vs. time **line chart** with points | Actual snapshots from `pvl_account_history_current.date/amount` |
 | Savings account balance history | Balance vs. time **line chart** with points | Actual snapshots from `pvl_account_history_savings.date/amount` |
+
+Recurring expenses start on the recorded UTC calendar date and repeat every 1, 3, 6 or 12 months. Each occurrence uses the original day of the month. For subannual schedules in shorter months, use the last day of that month. Annual February 29 schedules occur in leap years. Both forecasts count occurrences from tomorrow (UTC), or the selected start if it is later, through the selected end inclusive. With no end, the schedule covers 12 months from the window start and extends through the last qualifying dated plan if it falls later. The forecasts include all qualifying dated plans when the end is blank.
 
 **Required interpretation:** Balance histories use recorded Unix-second timestamps, displayed in the chosen UI locale; they do **not** synthesize daily balances between snapshots. Credit accounts have no balance-history table. Histories may contain multiple records at one timestamp; graph behavior for equal timestamps should be documented rather than treated as a database uniqueness guarantee. Do not merge values in different currencies without an approved exchange-rate model, and do not represent planned income as received income or planned expenses as actual spending.
 
@@ -364,7 +373,7 @@ Both restore forms accept the same binary SQLite file up to 64 MiB. First-run re
 
 - Write database engine details, endpoint port, directories and database connection data to `config.yaml`.
 - Write `db_version`, `lang`, `instance_name`, `default_currency`, `theme` and other relevant persisted preferences to the **single** `pvl_settings` record.
-- On a **fresh** database, create all **20 v0.7.3 tables and four posting/history triggers** (including both account-history tables) and apply the **430 authoritative reference rows once**: 249 countries, 178 currencies and 3 roles. Create the first user separately; the SQL does not seed one. `CREATE TABLE IF NOT EXISTS` does **not** make fixed-ID seed `INSERT` statements repeatable: detect previous initialization and skip/reconcile seeds rather than blindly rerunning them.
+- On a **fresh** database, create all **21 v0.7.4 tables and four posting/history triggers** (including both account-history tables) and apply the **430 authoritative reference rows once**: 249 countries, 178 currencies and 3 roles. Create the first user separately; the SQL does not seed one. `CREATE TABLE IF NOT EXISTS` does **not** make fixed-ID seed `INSERT` statements repeatable: detect previous initialization and skip/reconcile seeds rather than blindly rerunning them.
 - Run database changes inside transactions where supported. Never leave a half-initialized database silently marked complete.
 - Create a settings record once; subsequent starts reuse it and do not reset user changes.
 - Handle invalid locale, duplicate username, unwritable config, failed database connection and incomplete initialization with recoverable error messages.
@@ -640,7 +649,7 @@ errors:
 
 ### 10.1 Authoritative database reference
 
-SQLite schema v0.7.3 contains 20 tables, 118 columns, 26 foreign keys, one explicit secondary index, four triggers and 430 seed records (249 countries, 178 currencies and three roles). [Database specification](pvledger_database_spec.md)
+SQLite schema v0.7.4 contains 21 tables, 125 columns, 29 foreign keys, one explicit secondary index, four triggers and 430 seed records (249 countries, 178 currencies and three roles). [Database specification](pvledger_database_spec.md)
 
 **Table inventory:**
 
@@ -649,7 +658,7 @@ SQLite schema v0.7.3 contains 20 tables, 118 columns, 26 foreign keys, one expli
 | Accounts | `pvl_accounts_current`, `pvl_accounts_savings`, `pvl_accounts_credit` |
 | Balance history (new in DB v0.6) | `pvl_account_history_current`, `pvl_account_history_savings` |
 | Expenses/planning | `pvl_expenses`, `pvl_expenses_categories`, `pvl_expenses_planned`, `pvl_expenses_recurring` |
-| Income (added in DB v0.7/v0.7.1) | `pvl_income`, `pvl_income_planned` |
+| Income | `pvl_income`, `pvl_income_planned`, `pvl_income_categories` |
 | Other financial | `pvl_debts`, `pvl_taxes` |
 | Reference | `pvl_banks`, `pvl_countries`, `pvl_currencies` |
 | Administration | `pvl_users`, `pvl_user_roles`, `pvl_settings`, `pvl_plugins` |
@@ -657,7 +666,7 @@ SQLite schema v0.7.3 contains 20 tables, 118 columns, 26 foreign keys, one expli
 **Existing constraints and gotchas:**
 
 - SQLite connections must enable `PRAGMA foreign_keys=ON`.
-- **25 foreign keys are required** and the sole optional FK is `pvl_settings.default_currency`; all use `NO ACTION` on deletes and updates. Do not rely on automatic cascading deletion. Both history `id_account` foreign keys are `NOT NULL`, as are history `date` and `amount`. Both income account references and their `name`, `amount` and `date` fields are also `NOT NULL`. Planned income additionally requires `status`.
+- There are 26 required foreign keys and three optional links for the default currency and the two income categories. All foreign keys use `NO ACTION` on deletes and updates. Both history tables require `id_account`, `date` and `amount`. Both income tables require `id_account`, `name`, `amount` and `date`. Planned income additionally requires `status`.
 - The unique `ux_pvl_currencies_iso` index allows multiple `NULL` ISO codes; country ISO has no schema-level uniqueness constraint.
 - Financial `amount` fields are SQLite `REAL`, not fixed precision. Earlier financial amounts remain nullable as originally defined; both history and both income `amount` fields are **NOT NULL**. Rounding and eventual decimal migration need a policy.
 - The current and savings account history triggers store the absolute balance after a change. Multiple history rows may share an account ID and timestamp.
@@ -685,15 +694,17 @@ An engine switch is a new connection target, **not an automatic cross-engine mig
 
 ### 10.3 Initialization and migration policy
 
-1. **Fresh database only:** Create the **20-table, 118-column v0.7.3** schema and its four triggers from `db/pvledger.sql`. Import the 430 explicit-ID reference rows exactly once and create the first administrator separately. The schema uses `CREATE TABLE IF NOT EXISTS`, but the fixed-ID seed `INSERT`s are **not idempotent**; do not rerun the complete initializer on a populated instance.
+1. **Fresh database only:** Create the **21-table, 125-column v0.7.4** schema and its four triggers from `db/pvledger.sql`. Import the 430 explicit-ID reference rows exactly once and create the first administrator separately. The schema uses `CREATE TABLE IF NOT EXISTS`, but the fixed-ID seed `INSERT`s are **not idempotent**; do not rerun the complete initializer on a populated instance.
 2. **Existing database:** Read the singleton `pvl_settings.db_version`, compare against supported migration versions, make a backup and run only the missing incremental migrations. Commit/update the tracked schema version only after validation succeeds. Do not reset application settings or duplicate seed data.
 3. **Earlier history migrations:** v0.5 → v0.6.1 adds the current/savings balance-history tables; v0.6 → v0.6.1 requires reconciling any `NULL pvl_account_history_current.id_account` links before rebuilding that table with `NOT NULL`. Do not discard orphaned history to force the migration.
 4. **v0.6.1 → v0.7:** Add `pvl_income` and `pvl_income_planned` without recreating the previous 18 tables or reseeding data. The database specification references `pvledger_migration_v0.6.1_to_v0.7.sql` for this step (a named external artifact, **not included with this application-spec update**).
 5. **v0.7 → v0.7.1:** Add `date INTEGER NOT NULL` to **both** income tables. The referenced `pvledger_migration_v0.7_to_v0.7.1.sql` is safe to execute automatically **only when both tables are empty**. The spec recommends running that SQLite script with `sqlite3 -bail`. Never blindly add a required column without a default to a populated SQLite table.
 6. **Populated v0.7 income tables:** **Block automatic migration**; inspect existing rows, gather accurate historic timestamps and use a specifically reviewed, data-preserving backfill/table-rebuild procedure to enforce `date NOT NULL`. Do **not** invent timestamps, silently create defaults, delete records, or claim migration success before verifying row counts and data.
-7. **General verification:** Check all 20 tables, both mandatory income dates, `25` required foreign keys (`26` total), source seed counts, and stored user/finance data; use `PRAGMA foreign_keys=ON` on every SQLite connection and `PRAGMA foreign_key_check` as part of validation. Refuse unknown newer schema versions and unsupported downgrades. For future PostgreSQL/MySQL/MariaDB backends, use engine-specific migration SQL.
+7. **General verification:** Check all 21 tables, both mandatory income dates, 26 required foreign keys (29 total), source seed counts, and stored user/finance data; use `PRAGMA foreign_keys=ON` on every SQLite connection and `PRAGMA foreign_key_check` as part of validation. Refuse unknown newer schema versions and unsupported downgrades. For future PostgreSQL/MySQL/MariaDB backends, use engine-specific migration SQL.
 8. **v0.7.1 → v0.7.2.** Install four SQLite triggers. Preserve all existing balances, entries and history. Only subsequent writes invoke the triggers.
 9. **v0.7.2 → v0.7.3.** Drop `pvl_income.status` using SQLite 3.35 or newer. Preserve income IDs and sequence counters, planned statuses, balances, history and all four triggers. Perform required stages automatically at startup after a SQLite backup. Validate before committing the schema version.
+
+10. **v0.7.3 → v0.7.4.** Require an expense category on planned expenses and assign existing plans to the Uncategorized category. Add optional income categories and retain annual recurrence for existing entries. Store valid recurring start dates at UTC midnight. Legacy entries without a valid start date need one before they contribute to forecasts. [Migration SQL](../../db/migrations/0.7.3-to-0.7.4.sql)
 
 **Integration note:** Oat++ has a schema migration facility, but its version bookkeeping must be reconciled with the project requirement to keep the current schema version in `pvl_settings.db_version`. Use one authoritative migration flow or an explicitly synchronized design; do not maintain conflicting migration versions.
 
@@ -726,7 +737,7 @@ The browser UI should use a versioned, same-origin API prefix `/api/v1`. This is
 | Reference lookup values | `GET /api/v1/lookups/{resource}` (or existing authorized list endpoints) | Resolve `{id,label}` options from the correct referenced table, including user displayname/username fallback |
 | Import | `POST /api/v1/import/preview`, `POST /api/v1/import/commit` | Preview mapped CSV/QIF/OFX/QFX records, then commit selected rows with existing or source-derived categories |
 | Export | `POST /api/v1/export/preview`, `POST /api/v1/export/download` (proposed) | Authorized dataset, filters and file download in CSV, ODS, XLSX, QIF, OFX or QFX |
-| Reports | `GET /api/v1/reports/expense-categories`, `GET /api/v1/reports/spending`, `GET /api/v1/reports/balances`, `GET /api/v1/reports/estimates`, `GET /api/v1/reports/balance-projection`, `GET /api/v1/reports/fund-distribution` | Category totals, daily spending, cash flow estimates, balance snapshots, projected balances and fund distribution |
+| Reports | `GET /api/v1/reports/planned-vs-actual`, `GET /api/v1/reports/expense-categories`, `GET /api/v1/reports/spending`, `GET /api/v1/reports/balances`, `GET /api/v1/reports/estimates`, `GET /api/v1/reports/balance-projection`, `GET /api/v1/reports/fund-distribution` | Planned vs. actual expenses, category totals, daily spending, cash flow estimates, balance snapshots, projected balances and fund distribution |
 | Settings | `GET/PATCH /api/v1/settings` | Admin preference changes |
 | Plugins | `/api/v1/plugins`, `POST /api/v1/plugins/{id}/enable` | Admin management and plugin state |
 | UI support | `GET /api/v1/ui/menu`, `GET /api/v1/i18n/{locale}` | Navigation / client translation data |
@@ -774,7 +785,7 @@ Manifest API v1 registers a menu entry and a page at `/plugins/{id}`. The applic
 ### 12.3 Bundled plugins
 
 - **Loan calculator** adds a Plugins menu entry and a page with loan amount (0.01–1,000,000,000), term (1–600 whole months), annual interest (0–1,000%, up to four decimal places) and one **Calculate** button. The browser computes a fixed-rate, monthly amortization in the units entered. Each month's interest is the remaining principal times the annual percentage rate divided by 1200, rounded half up to two decimal places. The minimum monthly payment is the smallest amount in whole cents that repays the loan within the term. The final payment is capped at the remaining principal plus interest. Results show that minimum, total interest as overpayment, and the payment, principal, interest and remaining balance for every month through payoff. The calculation uses the three entered terms and keeps the values in the browser.
-- **Weekly cash flow estimates** adds a dashboard section from today at 00:00:00 UTC through Sunday at 23:59:59 UTC, inclusive. It uses the Cash flow estimates report across all authorized current accounts and currencies, with today's actuals and tomorrow onward's outstanding plans and annual recurring expenses. The section shows the date range and daily income, expenses and net cash flow by currency. On Sundays it shows only that day's actuals. Empty results stay visible as an empty section with the date range. The dashboard API includes `weekly_estimates` with `from`, `to`, and `items` only while the plugin is available and enabled.
+- **Weekly cash flow estimates** adds a dashboard section from today at 00:00:00 UTC through Sunday at 23:59:59 UTC, inclusive. It uses the Cash flow estimates report across all authorized current accounts and currencies, with today's actuals and tomorrow onward's outstanding plans and recurring expenses. The section shows the date range and daily income, expenses and net cash flow by currency. On Sundays it shows only that day's actuals. Empty results stay visible as an empty section with the date range. The dashboard API includes `weekly_estimates` with `from`, `to`, and `items` only while the plugin is available and enabled.
 
 ---
 
@@ -1021,7 +1032,7 @@ Sphinx generates both editions under `docs/doc/_build/html/` with a language cho
 - Creating history rows without `id_account`, `date` or `amount` fails; an account history entry cannot refer to a nonexistent current/savings account or the wrong account type.
 - Each changed current or savings balance has a history row with the new amount and the update time. Verify negative balances, same-second changes and same-value updates.
 - The schema itself permits more than one history record with an identical account/timestamp pair; tests do not assume a uniqueness constraint or `(id_account, date)` index exists.
-- Fresh v0.7.3 initialization creates four posting/history triggers, 20 tables, 118 columns, 26 foreign keys (25 required), required income dates and 430 reference rows exactly once; subsequent starts do not rerun fixed-ID seed inserts.
+- Fresh v0.7.4 initialization creates four posting/history triggers, 21 tables, 125 columns, 29 foreign keys (26 required), required income dates and 430 reference rows exactly once; subsequent starts do not rerun fixed-ID seed inserts.
 - v0.5→v0.6.1 upgrade adds both history tables without destroying data; v0.6→v0.6.1 upgrade detects NULL current-history account links, blocks unsafe conversion and preserves the affected rows.
 - v0.6.1→v0.7 adds only the two income tables, preserving prior records and seed data. v0.7→v0.7.1 succeeds for empty income tables and blocks safely for populated ones until exact timestamps can be backfilled and NOT NULL constraints enforced by a reviewed rebuild.
 - Verify that raw `pvledger(7).sql` alone is *not* accepted as the v0.7.1 schema because it lacks both mandatory income `date` columns.
@@ -1038,7 +1049,7 @@ Sphinx generates both editions under `docs/doc/_build/html/` with a language cho
 | Phase | Deliverables | Completion check |
 |---|---|---|
 | **M0 — Skeleton** | CMake project following `src/`, `src/headers/`, `templates/`, `js/` and `docs/spec/`; root `README.md`, optional-deployment `Dockerfile` and `docker-compose.yaml`; `pvledger` statically linked release executable, CLI, Oat++ server and tests | Native binary passes static-link check and clean-environment smoke test; Docker packaging can be validated separately |
-| **M1 — Storage & bootstrap** | YAML config, SQLite repo, 20-table v0.7.3 schema with posting/history triggers and one-time seed initialization, staged upgrades from v0.5 through v0.7.2 and singleton settings | Fresh setup and restart pass schema/integrity tests; no repeated fixed-ID seeds |
+| **M1 — Storage & bootstrap** | YAML config, SQLite repo, 21-table v0.7.4 schema with posting/history triggers and one-time seed initialization, staged upgrades from v0.5 through v0.7.3 and singleton settings | Fresh setup and restart pass schema/integrity tests; no repeated fixed-ID seeds |
 | **M2 — Localization & wizard** | YAML locale loader, setup UI, first admin, persisted locale/instance/theme/currency | End-to-end first-run works in at least one completed locale |
 | **M3 — Security & base UI** | Login/logout, sessions, roles, templating, **left vertical JS menu**, themes, shared database reference selectors | Role enforcement and lookup label/ID behavior validated on pages and API |
 | **M4 — Financial modules** | CRUD/forms for banks, accounts, expenses, categories, planned/recurring, debts and taxes; actual/planned income CRUD and status-aware forms; automatic capture and display of current and savings balance changes | Data validation, income required fields and dates, historical balance semantics and FK behaviors tested |
@@ -1099,7 +1110,7 @@ A first usable release is ready for review when all of the following are demonst
 - [ ] Valid YAML config controls SQLite path, port, language path, plugins path and themes path.
 - [ ] The wizard can restore an initialized ledger with its users and settings. The fresh setup path selects a locale, configures settings, creates the first admin and finishes without exposing setup routes afterward.
 - [ ] **Apply language** updates the setup wizard to the chosen locale. The default currency can be selected with a mouse or keyboard and is saved at initialization.
-- [ ] Database matches the v0.7.3 contract with four posting/history triggers and **20 tables, 118 columns, 26 foreign keys (25 required, 1 optional), one explicit secondary index** and **430 reference rows imported once**.
+- [ ] Database matches the v0.7.4 contract with four posting/history triggers and **21 tables, 125 columns, 29 foreign keys (26 required, 3 optional), one explicit secondary index** and **430 reference rows imported once**.
 - [ ] Exactly one `pvl_settings` record exists after setup; `db_version` is used for migrations.
 - [ ] Users can log in/out and role checks are enforced on both UI and API routes.
 - [ ] Browser pages and JavaScript-generated **vertical left-hand menu** display from YAML translations and HTML templates, with accessible nested groups and responsive left drawer.
@@ -1118,7 +1129,9 @@ A first usable release is ready for review when all of the following are demonst
 - [ ] No unsafe cross-currency aggregation or unapproved automatic balance mutation is performed.
 - [ ] Cash flow estimates switch from actuals to plans at tomorrow’s UTC midnight, respect account ownership and currency, and show the sum of daily net cash flows per currency for the selected period.
 - [ ] Projected balances show the net change over the selected period for each account and currency total, including zero for a flat series.
-- [ ] Both forecasts include annual recurring expenses on the stored UTC month and day within the report window, including February 29 in leap years. The amounts use the account currency and contribute to the report totals without posting to the ledger.
+- [ ] The expense and income lists apply header sorting and text filters across all authorized rows before pagination.
+- [ ] Planned vs. actual expenses shows per-currency totals and category subtotals for the inclusive period and honors account and currency filters.
+- [ ] Both forecasts include recurring expenses from their UTC start dates at the selected intervals. Test short months, annual leap-day schedules, the forecast date boundaries and the linked account currency.
 - [ ] Database downloads and both restore forms round-trip balances, history, settings and users. A failed restore preserves the live ledger.
 - [ ] Restore/upgrade tests preserve an existing database; errors are logged without secrets.
 - [ ] Required repository paths exist: `src/`, `src/headers/`, `templates/`, `js/`, `docs/`, `docs/doc/`, `docs/spec/`, root `README.md`, `Dockerfile` and `docker-compose.yaml`.
@@ -1133,7 +1146,7 @@ A first usable release is ready for review when all of the following are demonst
 
 ## 18. References
 
-SQLite v0.7.3 removes actual-income status and retains the v0.7.2 posting and history triggers.
+SQLite v0.7.4 adds planned-expense and income category links, the income category catalog, and recurrence intervals.
 
 The schema and database specification are maintained in the repository. [SQLite schema](../../db/pvledger.sql) and [database specification](pvledger_database_spec.md).
 
@@ -1170,6 +1183,7 @@ The schema and database specification are maintained in the repository. [SQLite 
 | v0.16 | 2026-11-30 | Released application 0.1.3. Specified total change for the selected period in Cash flow estimates. |
 | v0.17 | 2026-12-02 | Specified annual recurring expenses in Cash flow estimates and Projected balances. |
 | v0.18 | 2026-12-02 | Specified the bundled Loan calculator and Weekly cash flow estimates plugins and the manifest v2 contract. |
-| v0.19 | 2026-12-02 | Released application 0.1.4 with bundled plugins and annual recurring expenses in forecasts. |
+| v0.19 | 2026-12-02 | Released application 0.1.4 with bundled plugins and recurring expenses in forecasts. |
 | v0.20 | 2026-12-07 | Specified per-entry import categories, source category auto-mapping, category creation on confirmation and CSV/OFX format handling. |
 | v0.21 | 2026-12-07 | Released application 0.1.5 with per-entry expense import categories and expanded CSV, OFX and QFX format support. |
+| v0.22 | 2026-12-10 | Specified schema v0.7.4, transaction list headers, planned vs. actual expenses and calendar recurrence intervals. |

@@ -1,3 +1,18 @@
+income_categories: Категории доходов
+filter_column: Фильтр столбца
+start_date: Дата начала (UTC)
+period_months: Повторять каждые
+periods:
+  "1": 1 месяц
+  "3": 3 месяца
+  "6": 6 месяцев
+  "12": 1 год
+planned_vs_actual: Плановые и фактические расходы
+expense_variance: Факт минус план
+total: Итого
+category: Категория
+from_date: С даты (UTC)
+to_date: По дату (UTC)
 meta:
   locale: ru_RU
   name: Русский

@@ -119,10 +119,10 @@ def server(path, port):
 def verify_schema(db):
     tables = [name for name, in db.execute(
         "SELECT name FROM sqlite_schema WHERE type='table' AND name LIKE 'pvl_%'")]
-    assert len(tables) == 20
+    assert len(tables) == 21
     columns = sum(len(db.execute(f"PRAGMA table_info({table})").fetchall()) for table in tables)
     keys = sum(len(db.execute(f"PRAGMA foreign_key_list({table})").fetchall()) for table in tables)
-    assert (columns, keys) == (118, 26)
+    assert (columns, keys) == (125, 29)
     assert "status" not in {row[1] for row in db.execute("PRAGMA table_info(pvl_income)")}
     assert "status" in {row[1] for row in db.execute("PRAGMA table_info(pvl_income_planned)")}
     assert {r[0] for r in db.execute("SELECT name FROM sqlite_schema WHERE type='trigger'")} == {
@@ -252,7 +252,7 @@ def data_workflows(client, account, savings, database):
         db.execute("DELETE FROM pvl_expenses_categories WHERE id=?", (987654321012345678,))
     for dataset in ("accounts/current", "accounts/savings", "accounts/credit", "history/current", "history/savings",
                     "income", "planned-income", "planned-expenses", "recurring-expenses", "debts", "taxes", "banks",
-                    "countries", "currencies", "expense-categories"):
+                    "countries", "currencies", "expense-categories", "income-categories"):
         result = client.request(api + "export/preview", method="POST", payload={"dataset": dataset})
         assert "password" not in result["columns"]
         if dataset in {"income", "planned-income"}:
@@ -292,8 +292,25 @@ def data_workflows(client, account, savings, database):
     client.request(api + "expenses", 422, "POST", {**expense, "amount": None})
     for date, amount in [(-1, 8), (0, 2.5), (3600, -2.5), (None, 10)]:
         client.request(api + "expenses", 201, "POST", {**expense, "date": date, "amount": amount})
-    client.request(api + "planned-expenses", 201, "POST",
-                   {"id_account": account, "id_currency": 1, "name": "Planned", "amount": 90, "date": 0, "status": 0})
+    plan = {"id_account": account, "id_currency": 1, "name": "Planned", "amount": 90, "date": 0, "status": 0}
+    client.request(api + "planned-expenses", 422, "POST", plan)
+    client.request(api + "planned-expenses", 409, "POST", {**plan, "id_category": 999999})
+    existing_plan = client.request(api + "planned-expenses", 201, "POST", {**plan, "id_category": category})
+    auto = client.request(api + "expense-categories", 201, "POST", {"name": "Auto"})["id"]
+    new_plan = client.request(api + "planned-expenses", 201, "POST",
+                              {**plan, "id_category": auto, "status": 2, "name": "Fuel 25%", "amount": 20, "date": 3600})
+    assert new_plan["id_category"] == auto
+    planned = api + "planned-expenses"
+    for sort in ("id_category", "-date", "-id", "amount", "name"):
+        first = client.request(planned + f"?sort={sort}&page_size=1")
+        assert first["total"] == 2 and first["items"] == [new_plan]
+    assert client.request(planned + "?sort=-id_category&page_size=1")["items"] == [existing_plan]
+    assert client.request(planned + "?filter_id_category=AU&filter_name=25%25&filter_date=1970-01-01")["items"] == [new_plan]
+    assert client.request(planned + "?filter_name=%25&page_size=1&page=2")["total"] == 1
+    client.request(planned + "?sort=-invalid", 422)
+    client.request(planned + "?filter_password=anything", 422)
+    assert client.request(planned + "?filter_name=%27%20OR%201%3D1")["items"] == []
+    assert client.request(api + "expenses?sort=-amount&page_size=1")["items"][0]["amount"] == 12.5
     spending = api + "reports/spending"
     rows = client.request(spending)["items"]
     assert [(r["currency"], r["day"], r["amount"]) for r in rows] == [
@@ -303,28 +320,51 @@ def data_workflows(client, account, savings, database):
     assert client.request(spending + "?id_currency=2")["items"] == rows[-1:]
     assert client.request(spending + "?id_account=99999")["items"] == []
     client.request(spending + "?from=1&to=0", 422)
+    compare = api + "reports/planned-vs-actual"
+    client.request(compare, 422)
+    client.request(compare + "?from=1&to=0", 422)
+    rows = client.request(compare + "?from=-1&to=1700000001")["items"]
+    assert [(r["id_currency"], r["category"], r["planned"], r["actual"], r["variance"]) for r in rows] == [
+        (1, None, 110, 33, -77), (1, "Auto", 20, 0, -20), (1, "Food", 90, 33, -57),
+        (2, None, 0, 7, 7), (2, "Food", 0, 7, 7)]
+    assert client.request(compare + "?from=-1&to=1700000001&id_currency=2")["items"] == rows[-2:]
+    assert client.request(compare + f"?from=3600&to=3600&id_account={account}")["items"][0]["actual"] == -2.5
+    assert 'data-route="reports/planned-vs-actual"' in client.request("/reports/planned-vs-actual")
     today = int(time.time()) // 86400 * 86400
     tomorrow = today + 86400
     base = {"id_account": account, "name": "Estimate boundary"}
+    salary = client.request(api + "income-categories", 201, "POST", {"name": "Salary"})["id"]
+    bonus = client.request(api + "income-categories", 201, "POST", {"name": "Bonus"})["id"]
     for date in (today - 1, tomorrow - 1, tomorrow):
-        client.request(api + "income", 201, "POST", {**base, "amount": 12, "date": date})
+        income_category = salary if date < tomorrow else bonus
+        client.request(api + "income", 201, "POST", {**base, "id_category": income_category, "amount": 12, "date": date})
         client.request(api + "expenses", 201, "POST", {**expense, "amount": 3, "date": date})
-        client.request(api + "planned-income", 201, "POST", {**base, "amount": 40, "date": date, "status": 0})
-        client.request(api + "planned-expenses", 201, "POST", {**base, "id_currency": 1, "amount": 10, "date": date})
+        client.request(api + "planned-income", 201, "POST",
+                       {**base, "id_category": income_category, "amount": 40, "date": date, "status": 0})
+        client.request(planned, 201, "POST", {**base, "id_currency": 1, "id_category": category, "amount": 10, "date": date})
+    for resource in ("income", "planned-income"):
+        rows = client.request(api + resource + "?sort=id_category&filter_name=estimate")["items"]
+        assert [row["id_category"] for row in rows] == [bonus, salary, salary]
+        rows = client.request(api + resource + "?filter_id_category=SAL")["items"]
+        assert [row["date"] for row in rows] == [tomorrow - 1, today - 1]
+    client.request(api + f"income-categories/{salary}", 409, "DELETE")
     for status in (1, 2, 3):
         client.request(api + "planned-income", 201, "POST", {**base, "amount": 90, "date": tomorrow, "status": status})
-        client.request(api + "planned-expenses", 201, "POST", {**base, "id_currency": 1, "amount": 60,
-                                                              "date": tomorrow, "status": status})
+        client.request(api + "planned-expenses", 201, "POST", {**base, "id_currency": 1, "id_category": category,
+                                                              "amount": 60, "date": tomorrow, "status": status})
     client.request(api + "planned-income", 201, "POST", {**base, "id_account": other, "amount": 70,
                                                           "date": tomorrow, "status": 0})
     recurring = api + "recurring-expenses"
-    payment = {**base, "id_category": category, "name": "Annual payment"}
+    payment = {**base, "id_category": category, "name": "Annual payment", "period_months": 12}
     balance_before = client.request(current)["amount"]
     history_before = client.request(current + "/history")
     stored_tomorrow = calendar.timegm((2000, *time.gmtime(tomorrow)[1:3], 17, 0, 0))
     stored_today = calendar.timegm((2400, *time.gmtime(today)[1:3], 17, 0, 0))
-    for date, amount in ((stored_tomorrow, 8), (stored_today, 99), (None, 95), (stored_tomorrow, None)):
-        client.request(recurring, 201, "POST", {**payment, "date": date, "amount": amount})
+    for date, amount in ((stored_tomorrow, 8), (stored_today, 99), (stored_tomorrow, None)):
+        row = client.request(recurring, 201, "POST", {**payment, "date": date, "amount": amount})
+        assert row["period_months"] == 12 and row["date"] == date // 86400 * 86400
+    client.request(recurring, 422, "POST", {**payment, "date": None, "amount": 95})
+    client.request(recurring, 422, "POST", {**payment, "date": tomorrow, "period_months": 2})
     assert client.request(current)["amount"] == balance_before
     assert client.request(current + "/history") == history_before
 
@@ -339,10 +379,10 @@ def data_workflows(client, account, savings, database):
 
     weekday = time.gmtime(today).tm_wday
     sunday_end = today + (7 - weekday) * 86400 - 1
-    planned = {**base, "status": 0}
+    income_plan = {**base, "status": 0}
     dates = (sunday_end, sunday_end + 1) if weekday != 6 else (sunday_end + 1,)
     boundaries = [client.request(api + "planned-income", 201, "POST",
-                                 {**planned, "date": date, "amount": 1000})["id"] for date in dates]
+                                 {**income_plan, "date": date, "amount": 1000})["id"] for date in dates]
     weekly = client.request(api + "dashboard")["weekly_estimates"]
     assert (weekly["from"], weekly["to"]) == (today, sunday_end)
     assert weekly["items"] == client.request(api + f"reports/estimates?from={today}&to={sunday_end}")["items"]
@@ -359,9 +399,9 @@ def data_workflows(client, account, savings, database):
     distribution = api + "reports/fund-distribution"
     later = tomorrow + 3 * 86400
     client.request(api + "planned-expenses", 201, "POST",
-                   {**base, "id_currency": 1, "amount": 45, "date": later, "status": 0})
+                   {**base, "id_currency": 1, "id_category": category, "amount": 45, "date": later, "status": 0})
     client.request(api + "planned-expenses", 201, "POST",
-                   {**base, "id_currency": 2, "amount": 99, "date": later, "status": 0})
+                   {**base, "id_currency": 2, "id_category": category, "amount": 99, "date": later, "status": 0})
     checking = client.request(current)["amount"]
     foreign = client.request(api + f"accounts/current/{other}")["amount"]
     saving = client.request(api + f"accounts/savings/{savings}")["amount"]
@@ -383,7 +423,7 @@ def data_workflows(client, account, savings, database):
     following_leap_day = calendar.timegm((following_leap, 2, 29, 0, 0, 0))
     non_leap_march = calendar.timegm((leap_year + 1, 3, 1, 0, 0, 0))
     client.request(recurring, 201, "POST", {**payment, "id_account": other, "amount": -6,
-                                           "date": calendar.timegm((2400, 2, 29, 23, 59, 59))})
+                                           "date": leap_day + 86399})
     foreign_estimates = api + f"reports/estimates?id_account={other}&id_currency=2"
     foreign_projection = projection + "?id_currency=2"
     rows = client.request(foreign_estimates + f"&from={leap_day}&to={following_leap_day}")["items"]
@@ -403,6 +443,21 @@ def data_workflows(client, account, savings, database):
         balance = [r["amount"] for r in points if r["day"] < leap_day][-1]
         assert [(r["day"], r["delta"], r["amount"]) for r in points if r["day"] >= leap_day] == [
             (leap_day, 6, balance + 6), (non_leap_march, 15, balance + 21)]
+
+    def midnight(month, day):
+        return calendar.timegm((leap_year, month, day, 0, 0, 0))
+
+    for interval, amount in ((1, 1), (3, 10), (6, 100)):
+        client.request(recurring, 201, "POST", {**payment, "id_account": other, "period_months": interval,
+                                                "date": midnight(1, 31), "amount": amount})
+    expected = [(midnight(1, 31), 111), (midnight(2, 29), -5), (midnight(3, 31), 1),
+                (midnight(4, 30), 11), (midnight(5, 31), 1), (midnight(6, 30), 1), (midnight(7, 31), 111)]
+    from_date = midnight(1, 1)
+    assert [(r["day"], r["expenses"]) for r in
+            client.request(foreign_estimates + f"&from={from_date}&to={midnight(7, 31)}")["items"]] == expected
+    assert [(r["day"], r["delta"]) for r in client.request(foreign_projection + f"&to={midnight(7, 31)}")["items"]
+            if r["id_account"] == other and r["day"] >= from_date] == [(date, -amount) for date, amount in expected]
+    assert client.request(foreign_estimates + f"&from={midnight(1, 31) + 1}&to={midnight(2, 29) - 1}")["items"] == []
 
     client.request(projection + "?id_account=1", 422)
     client.request(distribution + "?to=0", 422)
@@ -560,7 +615,7 @@ def exercise(directory):
             assert f"<dd>{platform.system()} {platform.release()}</dd>" in about
             assert f"<dd>{platform.machine()}</dd>" in about
         assert re.search(r"<dt>SQLite version</dt><dd>\d+\.\d+\.\d+", about)
-        assert "<dt>Database schema version</dt><dd>0.7.3</dd>" in about
+        assert "<dt>Database schema version</dt><dd>0.7.4</dd>" in about
         assert client.request("/assets/js/app.js").startswith('"use strict"')
         api = "/api/v1/"
         menu = client.request(api + "ui/menu")
@@ -692,6 +747,7 @@ def exercise(directory):
         assert client.request(api + "lookups/users") == [{"id": 3, "label": "viewer"}]
         assert client.request(api + "reports/balances")["items"] == []
         assert client.request(api + "reports/expense-categories")["items"] == []
+        assert client.request(api + "reports/planned-vs-actual?from=0&to=3600")["items"] == []
         assert client.request(api + "reports/estimates")["items"] == []
         assert client.request(api + "reports/balance-projection")["items"] == []
         assert client.request(api + "reports/fund-distribution")["items"] == []
@@ -758,10 +814,16 @@ def migration(directory, version, blocked=False):
     path, port = config(directory)
     database = directory / "ledger.sqlite"
     with sqlite3.connect(database) as db:
-        db.executescript(SCHEMA.replace(
-            "amount REAL NOT NULL, name TEXT NOT NULL, description TEXT, date INTEGER NOT NULL",
-            "amount REAL NOT NULL, name TEXT NOT NULL, status INTEGER NOT NULL, description TEXT, date INTEGER NOT NULL", 1))
-        if version != "0.7.2":
+        schema = SCHEMA.replace(", id_category INTEGER REFERENCES pvl_income_categories (id)", "")
+        schema = schema.replace(", id_category INTEGER REFERENCES pvl_expenses_categories (id) NOT NULL);", ");")
+        schema = schema.replace(", period_months INTEGER NOT NULL DEFAULT 12 CHECK (period_months IN (1, 3, 6, 12))", "")
+        if version != "0.7.3":
+            schema = schema.replace(
+                "amount REAL NOT NULL, name TEXT NOT NULL, description TEXT, date INTEGER NOT NULL",
+                "amount REAL NOT NULL, name TEXT NOT NULL, status INTEGER NOT NULL, description TEXT, date INTEGER NOT NULL", 1)
+        db.executescript(schema)
+        db.execute("DROP TABLE pvl_income_categories")
+        if version not in {"0.7.2", "0.7.3"}:
             for name, in db.execute("SELECT name FROM sqlite_schema WHERE type='trigger'").fetchall():
                 db.execute(f"DROP TRIGGER {name}")
         db.execute("PRAGMA foreign_keys=OFF")
@@ -770,12 +832,21 @@ def migration(directory, version, blocked=False):
         db.execute("INSERT INTO pvl_settings(id,db_version,instance_name) VALUES(1,?,'Legacy ledger')", (version,))
         db.execute("INSERT INTO pvl_banks(id,name,id_countries) VALUES (1,'Legacy bank',1)")
         db.execute("INSERT INTO pvl_accounts_current(id,id_bank,id_user,id_currency,name,amount) "
-                   "VALUES(1,1,1,1,'Legacy current',?)", (21 if version == "0.7.2" else 33,))
+                   "VALUES(1,1,1,1,'Legacy current',?)", (21 if version in {"0.7.2", "0.7.3"} else 33,))
         db.execute("INSERT INTO pvl_account_history_current(id,id_account,date,amount) VALUES (7,1,100,10.5)")
-        if version in {"0.7.1", "0.7.2"}:
-            db.execute("INSERT INTO pvl_income(id,id_account,name,amount,status,date) VALUES(5,1,'Existing income',12,1,100)")
+        if version in {"0.7.1", "0.7.2", "0.7.3"}:
+            db.execute("INSERT INTO pvl_income(id,id_account,name,amount,date" +
+                       (",status) VALUES(5,1,'Existing income',12,100,1)" if version != "0.7.3"
+                        else ") VALUES(5,1,'Existing income',12,100)"))
             db.execute("UPDATE sqlite_sequence SET seq=19 WHERE name='pvl_income'")
             db.execute("INSERT INTO pvl_income_planned(id_account,name,amount,status,date) VALUES(1,'Existing plan',14,2,100)")
+        if version == "0.7.3":
+            db.execute("INSERT INTO pvl_expenses_categories(id,name) VALUES(7,'Household')")
+            db.execute("INSERT INTO pvl_expenses_planned(id,id_account,id_currency,name,amount,date,status) "
+                       "VALUES(2,1,1,'Existing expense plan',8,100,2)")
+            db.execute("UPDATE sqlite_sequence SET seq=30 WHERE name='pvl_expenses_planned'")
+            db.executemany("INSERT INTO pvl_expenses_recurring(id_account,id_category,name,date,amount) "
+                           "VALUES(1,7,'Legacy repeat',?,17)", [(-1,), (None,), (253402300800,)])
         if version in {"0.5", "0.6", "0.6.1"}:
             db.execute("DROP TABLE pvl_income")
             db.execute("DROP TABLE pvl_income_planned")
@@ -806,13 +877,13 @@ def migration(directory, version, blocked=False):
     else:
         with server(path, port) as client:
             client.login("admin")
-            assert client.request("/api/v1/settings")["db_version"] == "0.7.3"
+            assert client.request("/api/v1/settings")["db_version"] == "0.7.4"
             assert client.request("/api/v1/accounts/current/1")["amount"] == 33
             history = client.request("/api/v1/accounts/current/1/history")
             if version != "0.5":
-                assert history["total"] == (2 if version == "0.7.2" else 1)
+                assert history["total"] == (2 if version in {"0.7.2", "0.7.3"} else 1)
                 assert history["items"][-1]["id"] == 7 and history["items"][-1]["amount"] == 10.5
-            if version in {"0.7.1", "0.7.2"}:
+            if version in {"0.7.1", "0.7.2", "0.7.3"}:
                 old = client.request("/api/v1/income/5")
                 assert old["name"] == "Existing income" and old["amount"] == 12 and "status" not in old
                 assert client.request("/api/v1/planned-income/1")["status"] == 2
@@ -823,9 +894,21 @@ def migration(directory, version, blocked=False):
                 backup, = directory.glob("*.backup")
                 client.request("/api/v1/settings/restore", 204, "POST", backup.read_bytes())
                 client.login("admin")
-                assert client.request("/api/v1/settings")["db_version"] == "0.7.3"
+                assert client.request("/api/v1/settings")["db_version"] == "0.7.4"
                 assert client.request("/api/v1/income")["total"] == 1
                 assert client.request("/api/v1/accounts/current/1")["amount"] == 33
+            if version == "0.7.3":
+                existing = client.request("/api/v1/planned-expenses/2")
+                assert (existing["name"], existing["amount"], existing["status"], existing["date"]) == (
+                    "Existing expense plan", 8, 2, 100)
+                assert client.request(f"/api/v1/expense-categories/{existing['id_category']}")["name"] == "Uncategorized"
+                new = client.request("/api/v1/planned-expenses", 201, "POST",
+                                     {**{key: existing[key] for key in ("id_account", "id_currency", "id_category")},
+                                      "name": "New expense plan"})
+                assert new["id"] == 31
+                occurrences = client.request("/api/v1/recurring-expenses")["items"]
+                assert [(r["date"], r["period_months"]) for r in occurrences] == [(-86400, 12), (None, 12), (None, 12)]
+                assert client.request("/api/v1/income/5")["id_category"] is None
             with sqlite3.connect(database) as db:
                 verify_schema(db)
                 assert db.execute("SELECT password FROM pvl_users").fetchone()[0].startswith("pbkdf2-sha256$")
@@ -851,6 +934,7 @@ with tempfile.TemporaryDirectory() as temporary:
                 assert date[2:4] == ("INTEGER", 1)
             assert db.execute("SELECT count(*) FROM pvl_settings").fetchone() == (0,)
 for version, blocked in [("0.5", False), ("0.6", False), ("0.6", True),
-                         ("0.6.1", False), ("0.7", False), ("0.7", True), ("0.7.1", False), ("0.7.2", False)]:
+                         ("0.6.1", False), ("0.7", False), ("0.7", True), ("0.7.1", False), ("0.7.2", False),
+                         ("0.7.3", False)]:
     with tempfile.TemporaryDirectory() as temporary:
         migration(Path(temporary), version, blocked)

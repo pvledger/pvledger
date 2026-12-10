@@ -1,3 +1,18 @@
+income_categories: Кіріс санаттары
+filter_column: Бағанды сүзу
+start_date: Басталу күні (UTC)
+period_months: Қайталау аралығы
+periods:
+  "1": 1 ай
+  "3": 3 ай
+  "6": 6 ай
+  "12": 1 жыл
+planned_vs_actual: Жоспарланған және нақты шығыстар
+expense_variance: Нақты шығыс пен жоспардың айырмасы
+total: Барлығы
+category: Санат
+from_date: Бастап (UTC)
+to_date: Дейін (UTC)
 meta:
   locale: kk_KZ
   name: Қазақша

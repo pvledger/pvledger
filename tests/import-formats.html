@@ -155,6 +155,26 @@ try {
   await new Promise(resolve => setTimeout(resolve, 0));
   equal(estimateChanges(), "total_change · 20 AED\ntotal_change · 10 AFN");
   root.replaceChildren();
+  const comparison = [
+    {id_currency: 1, currency: "AED", id_category: null, category: null, planned: 50, actual: 60, variance: 10},
+    {id_currency: 1, currency: "AED", id_category: 4, category: "Food", planned: 50, actual: 60, variance: 10},
+    {id_currency: 2, currency: "AFN", id_category: null, category: null, planned: 0, actual: 9, variance: 9}
+  ];
+  let comparisonQuery;
+  await workflow({...context, route: "reports/planned-vs-actual", request: async route => {
+    comparisonQuery = new URL(route, location.href).searchParams;
+    return {items: comparison};
+  }});
+  equal(comparisonQuery.has("from") && comparisonQuery.has("to"), true);
+  equal(Array.from(root.querySelectorAll("section h2"), h => h.textContent).join("|"), "AED|AFN");
+  equal(Array.from(root.querySelectorAll("tbody tr"), row =>
+    Array.from(row.cells, cell => cell.textContent).join("|")).join("\n"), "total|50|60|10\nFood|50|60|10\ntotal|0|9|9");
+  root.querySelector('input[name="from_date"]').valueAsNumber = baseline * 1000;
+  root.querySelector('input[name="to_date"]').valueAsNumber = baseline * 1000;
+  await submit();
+  equal(Number(comparisonQuery.get("from")), baseline);
+  equal(Number(comparisonQuery.get("to")), baseline + 86399);
+  root.replaceChildren();
   const reserve = {...account, account_type: "savings", account: "Reserve"};
   const total = {...account, id_account: null, account_type: null, account: null};
   const projected = [

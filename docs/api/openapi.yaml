@@ -534,6 +534,8 @@ paths:
   /expenses:
     get:
       summary: List expenses
+      description: Sort by column with sort=name or sort=-name. Category sorts by its label.
+        Combine filter_<column> query parameters to match literal substrings across the full list before pagination.
       parameters:
         - $ref: '#/components/parameters/page'
         - $ref: '#/components/parameters/size'
@@ -710,9 +712,98 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
+  /income-categories:
+    get:
+      summary: List income categories
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/size'
+        - $ref: '#/components/parameters/sort'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Collection' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    post:
+      summary: Create a record in income categories
+      parameters:
+        - $ref: '#/components/parameters/csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Object' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Object' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /income-categories/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      summary: Read a record from income categories
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Object' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    patch:
+      summary: Update a record in income categories
+      parameters:
+        - $ref: '#/components/parameters/csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Object' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Object' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    delete:
+      summary: Delete a record from income categories
+      parameters:
+        - $ref: '#/components/parameters/csrf'
+      responses:
+        '204':
+          description: Deleted
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
   /planned-expenses:
     get:
       summary: List planned expenses
+      description: Sort by column with sort=name or sort=-name. Category sorts by its label.
+        Combine filter_<column> query parameters to match literal substrings across the full list before pagination.
       parameters:
         - $ref: '#/components/parameters/page'
         - $ref: '#/components/parameters/size'
@@ -735,7 +826,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/Object' }
+            schema: { $ref: '#/components/schemas/PlannedExpenseFields' }
       responses:
         '201':
           description: Created
@@ -800,7 +891,10 @@ paths:
   /recurring-expenses:
     get:
       summary: List recurring expenses
-      description: Forecasts use the UTC month and day of each recorded date as its annual schedule and use the current account's currency.
+      description: >-
+        Sort by column with sort=name or sort=-name. Category sorts by its label.
+        Combine filter_<column> query parameters to match literal substrings across the full list before pagination.
+        Forecasts use the full UTC calendar start date, the interval in months, and the current account currency.
       parameters:
         - $ref: '#/components/parameters/page'
         - $ref: '#/components/parameters/size'
@@ -823,7 +917,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/Object' }
+            schema: { $ref: '#/components/schemas/RecurringExpenseFields' }
       responses:
         '201':
           description: Created
@@ -888,6 +982,8 @@ paths:
   /income:
     get:
       summary: List actual income
+      description: Sort by column with sort=name or sort=-name. Category sorts by its label.
+        Combine filter_<column> query parameters to match literal substrings across the full list before pagination.
       parameters:
         - $ref: '#/components/parameters/page'
         - $ref: '#/components/parameters/size'
@@ -967,6 +1063,8 @@ paths:
   /planned-income:
     get:
       summary: List planned income
+      description: Sort by column with sort=name or sort=-name. Category sorts by its label.
+        Combine filter_<column> query parameters to match literal substrings across the full list before pagination.
       parameters:
         - $ref: '#/components/parameters/page'
         - $ref: '#/components/parameters/size'
@@ -1594,7 +1692,7 @@ paths:
     get:
       summary: Authorized labels and primary keys, up to 100 per page
       parameters:
-        - {name: resource, in: path, required: true, schema: {type: string, enum: [banks, countries, currencies, expense-categories, users, roles]}}
+        - {name: resource, in: path, required: true, schema: {type: string, enum: [banks, countries, currencies, expense-categories, income-categories, users, roles]}}
         - $ref: '#/components/parameters/page'
       responses:
         '200': &lookupResponse
@@ -1707,7 +1805,7 @@ paths:
               type: object
               required: [dataset]
               properties:
-                dataset: {type: string, enum: [accounts/current, accounts/savings, accounts/credit, history/current, history/savings, expenses, planned-expenses, recurring-expenses, expense-categories, income, planned-income, debts, taxes, banks, countries, currencies]}
+                dataset: {type: string, enum: [accounts/current, accounts/savings, accounts/credit, history/current, history/savings, expenses, planned-expenses, recurring-expenses, expense-categories, income-categories, income, planned-income, debts, taxes, banks, countries, currencies]}
                 format: {type: string, enum: [csv, ods, xlsx, qif, ofx, qfx], default: csv}
                 columns: {type: array, items: {type: string}, uniqueItems: true, minItems: 1}
                 filters:
@@ -1780,14 +1878,51 @@ paths:
                         amount: {type: number}
         '401': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
+  /reports/planned-vs-actual:
+    get:
+      summary: Compare planned and actual expenses by currency and category
+      description: >-
+        Sum signed dated expenses within inclusive UTC bounds for authorized current accounts.
+        Include plans in every status. Use zero when one side of a group is empty.
+        Each currency has a total row with null category fields, followed by its category rows.
+      parameters:
+        - $ref: '#/components/parameters/account'
+        - *currencyFilter
+        - {name: from, in: query, required: true, schema: {type: integer, format: int64}}
+        - {name: to, in: query, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200':
+          description: Up to 5,000 totals and category rows
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id_currency, currency, id_category, category, planned, actual, variance]
+                      properties:
+                        id_currency: {type: integer}
+                        currency: {type: string}
+                        id_category: {type: integer, nullable: true}
+                        category: {type: string, nullable: true}
+                        planned: {type: number}
+                        actual: {type: number}
+                        variance: {type: number, description: Actual minus planned}
+        '401': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
   /reports/estimates:
     get:
       summary: Daily income, expenses and net cash flow by currency
       description: >-
         Uses actual entries through today (UTC) and outstanding plans and recurring expenses from tomorrow.
         Omit id_account for all authorized current accounts. Recurring expenses count as planned expenses in the
-        linked account's currency at UTC midnight on the stored month and day each year. February 29 applies
-        only in leap years. Occurrences start tomorrow or at the later from timestamp and run through to inclusive.
+        linked account's currency and repeat at UTC midnight every 1, 3, 6 or 12 months from the full start date.
+        Subannual intervals use the last day in shorter months. Annual February 29 schedules occur in leap years.
+        Include occurrences from tomorrow or the later from timestamp through to inclusive.
         When to is omitted, the recurring window covers 12 months from its start, extended through the last
         qualifying dated plan if it falls later.
       parameters:
@@ -1827,8 +1962,9 @@ paths:
       description: >-
         Starts at today's recorded balance. From tomorrow (UTC), applies outstanding planned income,
         same-currency planned expenses, and recurring expenses to each current account. Recurring expenses use
-        the account's currency and occur at UTC midnight on the stored month and day each year. February 29
-        applies only in leap years. When to is omitted, the recurring window covers 12 months from tomorrow,
+        the account's currency and repeat at UTC midnight every 1, 3, 6 or 12 months from the full start date.
+        Subannual intervals use the last day in shorter months. Annual February 29 schedules occur in leap years.
+        When to is omitted, the recurring window covers 12 months from tomorrow,
         extended through the last qualifying dated plan if it falls later. Totals include savings balances.
         The account fields are null on total rows.
       parameters:
@@ -2017,11 +2153,35 @@ components:
         income: {type: number}
         expenses: {type: number}
         net: {type: number}
+    PlannedExpenseFields:
+      type: object
+      required: [id_account, id_category, id_currency, name]
+      properties:
+        id_account: {type: integer, minimum: 1}
+        id_category: {type: integer, minimum: 1}
+        id_currency: {type: integer, minimum: 1}
+        name: {type: string}
+        description: {type: string, nullable: true}
+        date: {type: integer, format: int64, nullable: true}
+        amount: {type: number, nullable: true}
+        status: {type: integer, nullable: true, enum: [0, 1, 2, 3, null]}
+    RecurringExpenseFields:
+      type: object
+      required: [id_account, id_category, name, date, period_months]
+      properties:
+        id_account: {type: integer, minimum: 1}
+        id_category: {type: integer, minimum: 1}
+        name: {type: string}
+        description: {type: string, nullable: true}
+        date: {type: integer, format: int64, description: Start date in UTC epoch seconds. The server stores UTC midnight.}
+        amount: {type: number, nullable: true}
+        period_months: {type: integer, enum: [1, 3, 6, 12]}
     IncomeFields:
       type: object
       additionalProperties: false
       properties: &incomeProperties
         id_account: {type: integer, minimum: 1}
+        id_category: {type: integer, minimum: 1, nullable: true}
         name: {type: string}
         amount: {type: number}
         date: {type: integer, format: int64, description: UTC epoch seconds}
